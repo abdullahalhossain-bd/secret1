@@ -7,6 +7,8 @@ A local-first desktop browser UI for analyzing ordinary artwork and design image
 - Return recognized text, confidence, approximate bounding boxes and polygons.
 - Detect candidate non-text graphic regions with OpenCV.
 - Extract a dominant color palette and basic image sharpness information.
+- Downscale large inputs to a maximum 1600 px edge for the analysis pass while preserving original dimensions in the report.
+- Include per-stage timing for resize, OCR, OpenCV region detection, color extraction, and total analysis.
 - Save a JSON report and an annotated PNG under `outputs/`.
 - Convert suitable raster artwork to SVG using VTracer 1.x.
 - The app binds to `127.0.0.1`; it does not send the image to a cloud API.
@@ -30,6 +32,6 @@ The ReDesign repository is included as a research/advanced engine, but this app 
 
 ## Scope and privacy
 
-Use this app for ordinary artwork, posters, illustrations, and non-official design assets. Do not use it to reproduce passports, national identity cards, bank cards, certificates, official seals, or security features. The output is an approximate analysis, not a guarantee of editable semantic layers.
+Use this app for ordinary artwork, posters, illustrations, and non-official design assets. Do not use it to reproduce passports, national identity cards, bank cards, certificates, official seals, or security features. The output is an approximate analysis, not a guarantee of editable semantic layers. VTracer produces vector paths; it does not convert recognized text into editable text objects or infer semantic layer names. Large-image analysis is capped at 1600 px on the longest edge to reduce CPU/RAM pressure; the report records original and analysis dimensions plus stage timings.
 
 Input images and generated reports remain in the local process/output directory. Do not publish private input images or generated reports to a public Git repository.
