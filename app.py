@@ -233,6 +233,30 @@ def analyze_image(image, confirmed_artwork):
     return marked, report, str(report_path), str(marked_path)
 
 
+def _clean_svg_file(svg_path: Path) -> dict:
+    """Validate and lightly compact VTracer SVG without changing path geometry."""
+    import xml.etree.ElementTree as ET
+
+    try:
+        tree = ET.parse(svg_path)
+        root = tree.getroot()
+    except (ET.ParseError, OSError) as exc:
+        raise gr.Error(f"VTracer SVG তৈরি করেছে, কিন্তু SVG parse করা যায়নি: {exc}") from exc
+
+    removed_empty = 0
+    for parent in root.iter():
+        for child in list(parent):
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag == "path" and not child.attrib.get("d", "").strip():
+                parent.remove(child)
+                removed_empty += 1
+
+    path_count = sum(1 for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "path")
+    # ElementTree writes a compact, valid XML document; path coordinates are untouched.
+    tree.write(svg_path, encoding="utf-8", xml_declaration=True)
+    return {"path_count": path_count, "removed_empty_paths": removed_empty}
+
+
 def vectorize_artwork(image, confirmed_artwork, mode):
     if image is None:
         raise gr.Error("আগে একটি ছবি upload করো।")
@@ -242,19 +266,39 @@ def vectorize_artwork(image, confirmed_artwork, mode):
     stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{time.time_ns() % 1000000:06d}"
     source_path = OUTPUT_DIR / f"vector_source_{stamp}.png"
     svg_path = OUTPUT_DIR / f"artwork_{stamp}.svg"
-    image.convert("RGBA").save(source_path)
+    started = time.perf_counter()
 
-    config = vtracer.Config(
-        clustering="color-cluster",
-        hierarchical="stacked",
-        mode=mode,
-        filter_speckle=2,
-        color_precision=8,
-        layer_difference=30,
-    )
-    vtracer.convert_file(str(source_path), str(svg_path), config=config)
-    source_path.unlink(missing_ok=True)
-    return str(svg_path)
+    try:
+        image.convert("RGBA").save(source_path)
+        # Slightly stronger speckle filtering and lower color precision reduce
+        # tiny fragments and excessive color layers on ordinary artwork.
+        config = vtracer.Config(
+            clustering="color-cluster",
+            hierarchical="stacked",
+            mode=mode,
+            filter_speckle=4,
+            color_precision=6,
+            layer_difference=16,
+        )
+        vtracer.convert_file(str(source_path), str(svg_path), config=config)
+        if not svg_path.exists() or svg_path.stat().st_size == 0:
+            raise gr.Error("VTracer কোনো SVG output তৈরি করেনি।")
+
+        stats = _clean_svg_file(svg_path)
+        size_kb = round(svg_path.stat().st_size / 1024, 1)
+        elapsed = round(time.perf_counter() - started, 2)
+        print(
+            f"[SVG] mode={mode}, paths={stats['path_count']}, "
+            f"removed_empty={stats['removed_empty_paths']}, size_kb={size_kb}, "
+            f"seconds={elapsed}"
+        )
+        return str(svg_path)
+    except gr.Error:
+        raise
+    except Exception as exc:
+        raise gr.Error(f"SVG তৈরি করতে সমস্যা হয়েছে: {exc}") from exc
+    finally:
+        source_path.unlink(missing_ok=True)
 
 
 with gr.Blocks(title="Local AI Design Studio", theme=gr.themes.Soft()) as demo:
