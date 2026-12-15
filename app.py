@@ -65,7 +65,9 @@ def _extract_ocr_items(raw):
 
         texts = payload.get("rec_texts") or []
         scores = payload.get("rec_scores") or []
-        polygons = payload.get("dt_polys") or payload.get("rec_polys") or []
+        polygons = payload.get("dt_polys")
+        if polygons is None or len(polygons) == 0:
+            polygons = payload.get("rec_polys") or []
 
         for i, text_value in enumerate(texts):
             text_value = str(text_value).strip()
@@ -250,7 +252,7 @@ with gr.Blocks(title="Local AI Design Studio", theme=gr.themes.Soft()) as demo:
 
     consent = gr.Checkbox(
         label="I confirm this is ordinary, non-official artwork/design (not an identity, financial, or security document).",
-        value=False,
+        value=True,
     )
     with gr.Row():
         analyze_button = gr.Button("Analyze image", variant="primary")
