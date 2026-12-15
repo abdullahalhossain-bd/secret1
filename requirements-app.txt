@@ -1,0 +1,8 @@
+gradio>=5.36,<6
+numpy
+opencv-python
+Pillow
+scikit-learn
+paddleocr>=3.1,<4
+paddlepaddle>=3.0
+vtracer>=1.0,<2
