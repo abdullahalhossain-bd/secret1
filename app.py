@@ -122,17 +122,27 @@ def analyze_image(image, confirmed_artwork):
     if not confirmed_artwork:
         raise gr.Error("শুধু সাধারণ artwork/design image ব্যবহারের নিশ্চয়তা দিতে হবে।")
 
+    started_at = time.perf_counter()
     pil = image.convert("RGB")
+    original_width, original_height = pil.size
+    max_edge = 1600
+    scale = min(1.0, max_edge / max(original_width, original_height))
+    if scale < 1.0:
+        analysis_size = (max(1, round(original_width * scale)), max(1, round(original_height * scale)))
+        pil = pil.resize(analysis_size, Image.Resampling.LANCZOS)
     rgb = np.asarray(pil)
     height, width = rgb.shape[:2]
+    resize_seconds = round(time.perf_counter() - started_at, 3)
     bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     marked = rgb.copy()
     text_mask = np.zeros((height, width), dtype=np.uint8)
 
+    ocr_started = time.perf_counter()
     try:
         raw = get_ocr_engine().predict(bgr)
         text_regions = _extract_ocr_items(raw)
+        ocr_seconds = round(time.perf_counter() - ocr_started, 3)
     except Exception as exc:
         raise gr.Error(f"PaddleOCR চালু/বিশ্লেষণ করতে সমস্যা হয়েছে: {exc}") from exc
 
@@ -149,6 +159,7 @@ def analyze_image(image, confirmed_artwork):
             cv2.rectangle(marked, (x, y), (x + w, y + h), (0, 190, 70), 2)
             cv2.rectangle(text_mask, (x, y), (x + w, y + h), 255, -1)
 
+    cv_started = time.perf_counter()
     edges = cv2.Canny(gray, 70, 160)
     protected_text = cv2.dilate(text_mask, np.ones((5, 5), np.uint8), iterations=1)
     non_text_edges = cv2.bitwise_and(edges, cv2.bitwise_not(protected_text))
@@ -167,13 +178,20 @@ def analyze_image(image, confirmed_artwork):
         })
         cv2.rectangle(marked, (x, y), (x + w, y + h), (40, 110, 255), 1)
 
+    cv_seconds = round(time.perf_counter() - cv_started, 3)
+    color_started = time.perf_counter()
+    colors = _dominant_colors(rgb)
+    color_seconds = round(time.perf_counter() - color_started, 3)
     sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     report = {
         "app": "Local AI Design Studio",
         "processing": "local",
         "image": {
-            "width": int(width),
-            "height": int(height),
+            "width": int(original_width),
+            "height": int(original_height),
+            "analysis_width": int(width),
+            "analysis_height": int(height),
+            "analysis_scale": round(scale, 4),
             "aspect_ratio": round(width / height, 4) if height else None,
             "format": pil.format,
         },
@@ -181,7 +199,14 @@ def analyze_image(image, confirmed_artwork):
             "sharpness_score": round(sharpness, 2),
             "assessment": "sharp" if sharpness >= 100 else "possibly_blurry",
         },
-        "dominant_colors": _dominant_colors(rgb),
+        "dominant_colors": colors,
+        "performance_seconds": {
+            "resize": resize_seconds,
+            "ocr": ocr_seconds,
+            "opencv_regions": cv_seconds,
+            "color_palette": color_seconds,
+            "total_before_save": round(time.perf_counter() - started_at, 3),
+        },
         "text_regions": [
             {
                 "text": region["text"],
