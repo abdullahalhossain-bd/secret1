@@ -1,240 +1,308 @@
+from __future__ import annotations
+
+import json
 import os
-os.environ["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
-os.environ["PADDLE_PDX_ENABLE_MKLDNN_BYDEFAULT"] = "0"
+import time
+from pathlib import Path
+from functools import lru_cache
+
+os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+os.environ.setdefault("PADDLE_PDX_ENABLE_MKLDNN_BYDEFAULT", "0")
 
 import cv2
-import json
-import time
-import numpy as np
 import gradio as gr
+import numpy as np
+import vtracer
 from PIL import Image
 from sklearn.cluster import KMeans
-from paddleocr import PaddleOCR
 
-# oneDNN/MKLDNN PIR বাগ এড়াতে enable_mkldnn=False দেওয়া হয়েছে
-ocr_engine = PaddleOCR(
-    use_textline_orientation=True,
-    use_doc_orientation_classify=False,
-    use_doc_unwarping=False,
-    enable_mkldnn=False,
-    lang='en'
-)
+ROOT = Path(__file__).resolve().parent
+OUTPUT_DIR = ROOT / "outputs"
+OUTPUT_DIR.mkdir(exist_ok=True)
 
-def parse_paddle_result(raw_result, img_width, img_height):
-    text_regions = []
-    text_mask = np.zeros((img_height, img_width), dtype=np.uint8)
 
-    if not raw_result:
-        return text_regions, text_mask
+@lru_cache(maxsize=1)
+def get_ocr_engine():
+    from paddleocr import PaddleOCR
+    return PaddleOCR(
+        lang="en",
+        use_textline_orientation=True,
+        use_doc_orientation_classify=False,
+        use_doc_unwarping=False,
+        enable_mkldnn=False,
+    )
 
-    # PaddleOCR 3.x predict() সাধারণত একটি list বা generator/dict-এর list রিটার্ন করে
-    items = list(raw_result) if not isinstance(raw_result, list) else raw_result
 
-    for item in items:
-        # কেস ১: PaddleOCR 3.x নতুন ডিকশনারি ফরম্যাট
-        if isinstance(item, dict):
-            dt_polys = item.get("dt_polys") or item.get("rec_polys") or []
-            rec_texts = item.get("rec_texts") or []
-            rec_scores = item.get("rec_scores") or []
+def _as_numpy_polygon(value):
+    try:
+        arr = np.asarray(value, dtype=np.int32)
+        if arr.ndim == 2 and arr.shape[0] >= 4 and arr.shape[1] == 2:
+            return arr
+    except (TypeError, ValueError):
+        pass
+    return None
 
-            for idx, text_content in enumerate(rec_texts):
-                if not text_content:
-                    continue
-                confidence = round(float(rec_scores[idx]), 4) if idx < len(rec_scores) else 0.0
-                if idx < len(dt_polys) and len(dt_polys[idx]) > 0:
-                    box = np.array(dt_polys[idx], dtype=np.int32)
-                    x_min, y_min = np.min(box, axis=0)
-                    x_max, y_max = np.max(box, axis=0)
-                    w, h = int(x_max - x_min), int(y_max - y_min)
-                    cv2.fillPoly(text_mask, [box], 255)
-                else:
-                    x_min, y_min, w, h = 0, 0, 0, 0
 
-                text_regions.append({
-                    "text": text_content,
-                    "confidence": confidence,
-                    "bbox": {"x": int(x_min), "y": int(y_min), "width": w, "height": h},
-                    "estimated_font_size_px": round(h * 0.75, 1) if h > 0 else 0.0
-                })
+def _extract_ocr_items(raw):
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        try:
+            raw = list(raw)
+        except TypeError:
+            raw = [raw]
 
-        # কেস ২: পুরনো/নেস্টেড লিস্ট ফরম্যাট fallback
-        elif isinstance(item, list):
-            for line in item:
-                if isinstance(line, (list, tuple)) and len(line) >= 2:
-                    box = np.array(line[0], dtype=np.int32)
-                    rec_info = line[1]
-                    text_content = rec_info[0] if isinstance(rec_info, (list, tuple)) else str(rec_info)
-                    confidence = round(float(rec_info[1]), 4) if isinstance(rec_info, (list, tuple)) and len(rec_info) > 1 else 0.0
+    found = []
+    for item in raw:
+        if not isinstance(item, dict):
+            try:
+                item = dict(item)
+            except Exception:
+                continue
+        payload = item.get("res", item)
+        if not isinstance(payload, dict):
+            continue
 
-                    x_min, y_min = np.min(box, axis=0)
-                    x_max, y_max = np.max(box, axis=0)
-                    w, h = int(x_max - x_min), int(y_max - y_min)
+        texts = payload.get("rec_texts") or []
+        scores = payload.get("rec_scores") or []
+        polygons = payload.get("dt_polys") or payload.get("rec_polys") or []
 
-                    cv2.fillPoly(text_mask, [box], 255)
-                    text_regions.append({
-                        "text": text_content,
-                        "confidence": confidence,
-                        "bbox": {"x": int(x_min), "y": int(y_min), "width": w, "height": h},
-                        "estimated_font_size_px": round(h * 0.75, 1)
-                    })
-
-    return text_regions, text_mask
-
-def analyze_uploaded_image(input_image):
-    if input_image is None:
-        return None, {"error": "Please upload an image first."}, None, None
-
-    pil_img = input_image.convert("RGB")
-    rgb_img = np.array(pil_img)
-    cv_img = cv2.cvtColor(rgb_img, cv2.COLOR_RGB2BGR)
-    gray_img = cv2.cvtColor(cv_img, cv2.COLOR_BGR2GRAY)
-    annotated_img = rgb_img.copy()
-
-    height, width, _ = rgb_img.shape
-
-    # ১. কালার প্যালেট বিশ্লেষণ (Color Analysis)
-    pixels = rgb_img.reshape(-1, 3)
-    sample_count = min(10000, pixels.shape[0])
-    sample_pixels = pixels[np.random.choice(pixels.shape[0], sample_count, replace=False)]
-    n_clusters = min(5, len(sample_pixels)) if len(sample_pixels) > 0 else 1
-
-    palette = []
-    if len(sample_pixels) > 0:
-        kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10).fit(sample_pixels)
-        counts = np.bincount(kmeans.labels_)
-        sorted_indices = np.argsort(-counts)
-
-        for idx in sorted_indices:
-            rgb = kmeans.cluster_centers_[idx].astype(int)
-            palette.append({
-                "hex": '#{:02x}{:02x}{:02x}'.format(*rgb),
-                "rgb": rgb.tolist(),
-                "dominance_percent": round((counts[idx] / len(sample_pixels)) * 100, 2)
+        for i, text_value in enumerate(texts):
+            text_value = str(text_value).strip()
+            if not text_value:
+                continue
+            polygon = _as_numpy_polygon(polygons[i]) if i < len(polygons) else None
+            if polygon is None:
+                bbox = None
+            else:
+                x1, y1 = polygon.min(axis=0)
+                x2, y2 = polygon.max(axis=0)
+                bbox = {
+                    "x": int(x1), "y": int(y1),
+                    "width": int(x2 - x1), "height": int(y2 - y1),
+                }
+            score = float(scores[i]) if i < len(scores) else 0.0
+            found.append({
+                "text": text_value,
+                "confidence": round(score, 4),
+                "bbox": bbox,
+                "polygon": polygon.tolist() if polygon is not None else None,
             })
+    return found
 
-    # ২. টেক্সট ও লেআউট বিশ্লেষণ (PaddleOCR 3.x predict API)
-    raw_result = ocr_engine.predict(cv_img)
-    text_regions, text_mask = parse_paddle_result(raw_result, width, height)
 
-    for reg in text_regions:
-        bbox = reg["bbox"]
-        if bbox["width"] > 0 and bbox["height"] > 0:
-            x1, y1 = bbox["x"], bbox["y"]
-            x2, y2 = x1 + bbox["width"], y1 + bbox["height"]
-            cv2.rectangle(annotated_img, (x1, y1), (x2, y2), (0, 255, 0), 2)
+def _dominant_colors(rgb, count=6):
+    pixels = rgb.reshape(-1, 3)
+    if len(pixels) > 12000:
+        rng = np.random.default_rng(42)
+        pixels = pixels[rng.choice(len(pixels), 12000, replace=False)]
+    clusters = min(count, len(pixels))
+    if clusters == 0:
+        return []
+    model = KMeans(n_clusters=clusters, random_state=42, n_init=5)
+    labels = model.fit_predict(pixels)
+    totals = np.bincount(labels, minlength=clusters)
+    order = np.argsort(totals)[::-1]
+    result = []
+    for idx in order:
+        rgb_color = np.clip(model.cluster_centers_[idx], 0, 255).astype(int)
+        result.append({
+            "hex": "#{:02x}{:02x}{:02x}".format(*rgb_color),
+            "rgb": rgb_color.tolist(),
+            "share_percent": round(float(totals[idx]) * 100 / len(pixels), 2),
+        })
+    return result
 
-    # ৩. গ্রাফিক ও গিলোশ প্যাটার্ন বিশ্লেষণ (Graphics & Guilloché)
-    edges = cv2.Canny(gray_img, 50, 150)
-    dilated_text_mask = cv2.dilate(text_mask, np.ones((5, 5), np.uint8), iterations=1)
-    graphic_edges = cv2.bitwise_and(edges, cv2.bitwise_not(dilated_text_mask))
-    contours, _ = cv2.findContours(graphic_edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+def analyze_image(image, confirmed_artwork):
+    if image is None:
+        raise gr.Error("আগে একটি ছবি upload করো।")
+    if not confirmed_artwork:
+        raise gr.Error("শুধু সাধারণ artwork/design image ব্যবহারের নিশ্চয়তা দিতে হবে।")
+
+    pil = image.convert("RGB")
+    rgb = np.asarray(pil)
+    height, width = rgb.shape[:2]
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    marked = rgb.copy()
+    text_mask = np.zeros((height, width), dtype=np.uint8)
+
+    try:
+        raw = get_ocr_engine().predict(bgr)
+        text_regions = _extract_ocr_items(raw)
+    except Exception as exc:
+        raise gr.Error(f"PaddleOCR চালু/বিশ্লেষণ করতে সমস্যা হয়েছে: {exc}") from exc
+
+    for region in text_regions:
+        polygon_data = region.get("polygon")
+        if polygon_data:
+            polygon = np.asarray(polygon_data, dtype=np.int32)
+            cv2.polylines(marked, [polygon], True, (0, 190, 70), 2)
+            cv2.fillPoly(text_mask, [polygon], 255)
+        bbox = region.get("bbox")
+        if bbox and not polygon_data:
+            x, y = bbox["x"], bbox["y"]
+            w, h = bbox["width"], bbox["height"]
+            cv2.rectangle(marked, (x, y), (x + w, y + h), (0, 190, 70), 2)
+            cv2.rectangle(text_mask, (x, y), (x + w, y + h), 255, -1)
+
+    edges = cv2.Canny(gray, 70, 160)
+    protected_text = cv2.dilate(text_mask, np.ones((5, 5), np.uint8), iterations=1)
+    non_text_edges = cv2.bitwise_and(edges, cv2.bitwise_not(protected_text))
+    contours, _ = cv2.findContours(non_text_edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
     graphic_regions = []
-    for idx, cnt in enumerate(contours):
-        x, y, w, h = cv2.boundingRect(cnt)
-        area = cv2.contourArea(cnt)
-        if w > 20 and h > 20:
-            perimeter = cv2.arcLength(cnt, True)
-            complexity = (perimeter ** 2) / (area + 1e-5)
-            el_type = "guilloche_or_complex_pattern" if complexity > 80 else "geometric_shape_or_border"
+    for contour in contours:
+        x, y, w, h = cv2.boundingRect(contour)
+        area = float(cv2.contourArea(contour))
+        if w < 18 or h < 18 or area < 20:
+            continue
+        graphic_regions.append({
+            "type": "graphic_or_shape_region",
+            "bbox": {"x": int(x), "y": int(y), "width": int(w), "height": int(h)},
+            "contour_area": round(area, 2),
+        })
+        cv2.rectangle(marked, (x, y), (x + w, y + h), (40, 110, 255), 1)
 
-            cv2.rectangle(annotated_img, (x, y), (x + w, y + h), (255, 0, 0), 2)
-
-            graphic_regions.append({
-                "id": f"graphic_{idx}",
-                "type": el_type,
-                "bbox": {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
-            })
-
-    # ৪. কোয়ালিটি চেক (Quality Metrics)
-    laplacian_var = cv2.Laplacian(gray_img, cv2.CV_64F).var()
-
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     report = {
-        "image_info": {
-            "width": width,
-            "height": height,
-            "aspect_ratio": round(width / height, 3) if height else 0,
-            "color_mode": input_image.mode
+        "app": "Local AI Design Studio",
+        "processing": "local",
+        "image": {
+            "width": int(width),
+            "height": int(height),
+            "aspect_ratio": round(width / height, 4) if height else None,
+            "format": pil.format,
         },
-        "quality_report": {
-            "sharpness_score": round(float(laplacian_var), 2),
-            "status": "Sharp" if laplacian_var > 100 else "Blurry"
+        "quality": {
+            "sharpness_score": round(sharpness, 2),
+            "assessment": "sharp" if sharpness >= 100 else "possibly_blurry",
         },
-        "colors": palette,
-        "text_regions": text_regions,
+        "dominant_colors": _dominant_colors(rgb),
+        "text_regions": [
+            {
+                "text": region["text"],
+                "confidence": region["confidence"],
+                "bbox": region["bbox"],
+                "polygon": region["polygon"],
+            }
+            for region in text_regions
+        ],
         "graphic_regions": graphic_regions,
-        "layers": ["background", "decorative_pattern", "borders_shapes", "typography"]
+        "notes": [
+            "OCR coordinates are estimates from the source image.",
+            "Detected graphic regions are candidates, not guaranteed semantic layers.",
+            "This analysis does not recreate or validate official identity/security documents.",
+        ],
     }
 
-    timestamp = time.time_ns()
-    output_dir = os.path.abspath("outputs")
-    os.makedirs(output_dir, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{time.time_ns() % 1000000:06d}"
+    report_path = OUTPUT_DIR / f"analysis_{stamp}.json"
+    marked_path = OUTPUT_DIR / f"marked_{stamp}.png"
+    with report_path.open("w", encoding="utf-8") as handle:
+        json.dump(report, handle, ensure_ascii=False, indent=2)
+    Image.fromarray(marked).save(marked_path)
+    return marked, report, str(report_path), str(marked_path)
 
-    json_path = os.path.join(output_dir, f"analysis_report_{timestamp}.json")
-    image_path = os.path.join(output_dir, f"marked_image_{timestamp}.png")
 
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2, ensure_ascii=False)
+def vectorize_artwork(image, confirmed_artwork, mode):
+    if image is None:
+        raise gr.Error("আগে একটি ছবি upload করো।")
+    if not confirmed_artwork:
+        raise gr.Error("শুধু সাধারণ artwork/design image ব্যবহারের নিশ্চয়তা দিতে হবে।")
 
-    Image.fromarray(annotated_img).save(image_path, format="PNG")
+    stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{time.time_ns() % 1000000:06d}"
+    source_path = OUTPUT_DIR / f"vector_source_{stamp}.png"
+    svg_path = OUTPUT_DIR / f"artwork_{stamp}.svg"
+    image.convert("RGBA").save(source_path)
 
-    return annotated_img, report, json_path, image_path
+    config = vtracer.Config(
+        clustering="color-cluster",
+        hierarchical="stacked",
+        mode=mode,
+        filter_speckle=2,
+        color_precision=8,
+        layer_difference=30,
+    )
+    vtracer.convert_file(str(source_path), str(svg_path), config=config)
+    source_path.unlink(missing_ok=True)
+    return str(svg_path)
 
-auto_download_js = """
-<script>
-(function() {
-    const lastHrefs = new Map();
-    const observer = new MutationObserver(() => {
-        for (const id of ["auto_json_download_btn", "auto_image_download_btn"]) {
-            const btn = document.getElementById(id);
-            if (!btn) continue;
 
-            const link = btn.tagName === "A" ? btn : btn.querySelector("a");
-            if (!link || !link.href || link.href.endsWith("#")) continue;
-
-            if (lastHrefs.get(id) !== link.href) {
-                lastHrefs.set(id, link.href);
-                setTimeout(() => link.click(), 250);
-            }
-        }
-    });
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
-})();
-</script>
-"""
-
-with gr.Blocks(title="Decorative Artwork Analyzer") as demo:
-    gr.Markdown("## 🎨 Decorative Artwork & Template Analysis Pipeline")
-    gr.Markdown("ছবি আপলোড করলেই স্বয়ংক্রিয়ভাবে অ্যানালাইসিস হবে এবং JSON রিপোর্ট ও মার্ক করা ছবি ডাউনলোড হবে।")
+with gr.Blocks(title="Local AI Design Studio", theme=gr.themes.Soft()) as demo:
+    gr.Markdown(
+        """
+        # Local AI Design Studio
+        Upload an ordinary artwork or design image. OCR, layout hints, color analysis
+        and optional SVG vectorization run on this computer.
+        """
+    )
+    gr.Markdown(
+        "**Privacy:** this app does not intentionally send your image to a cloud API. "
+        "Do not use it to reproduce passports, national IDs, bank cards, certificates, "
+        "official seals, or security features."
+    )
 
     with gr.Row():
-        with gr.Column():
-            img_input = gr.Image(type="pil", label="Upload Artwork Image")
-        with gr.Column():
-            img_output = gr.Image(type="numpy", label="Detected Regions (Green: Text, Blue: Graphics)")
+        image_input = gr.Image(type="pil", label="Artwork image", height=420)
+        image_preview = gr.Image(type="numpy", label="Analysis overlay", height=420)
 
+    consent = gr.Checkbox(
+        label="I confirm this is ordinary, non-official artwork/design (not an identity, financial, or security document).",
+        value=False,
+    )
     with gr.Row():
-        json_output = gr.JSON(label="Auto-Generated Analysis Report (JSON)")
-        with gr.Column():
-            json_download = gr.DownloadButton(
-                label="Auto-Downloading JSON Report...",
-                elem_id="auto_json_download_btn",
-                interactive=True
-            )
-            image_download = gr.DownloadButton(
-                label="Auto-Downloading Marked Image...",
-                elem_id="auto_image_download_btn",
-                interactive=True
-            )
+        analyze_button = gr.Button("Analyze image", variant="primary")
+        json_file = gr.File(label="Download analysis JSON")
+        marked_file = gr.File(label="Download marked image")
 
-    img_input.change(
-        fn=analyze_uploaded_image,
-        inputs=img_input,
-        outputs=[img_output, json_output, json_download, image_download]
+    report_output = gr.JSON(label="Analysis report")
+    analyze_button.click(
+        analyze_image,
+        inputs=[image_input, consent],
+        outputs=[image_preview, report_output, json_file, marked_file],
+    )
+    image_input.change(
+        analyze_image,
+        inputs=[image_input, consent],
+        outputs=[image_preview, report_output, json_file, marked_file],
+        show_progress="full",
+    )
+
+    gr.Markdown("## Artwork to SVG")
+    gr.Markdown(
+        "VTracer converts raster artwork into vector paths. Photos and complex gradients "
+        "may produce large or approximate SVG files."
+    )
+    vector_mode = gr.Dropdown(
+        choices=["pixel", "polygon", "spline"],
+        value="spline",
+        label="Vector tracing mode",
+    )
+    vector_button = gr.Button("Create editable SVG")
+    svg_file = gr.File(label="Download SVG")
+    vector_button.click(
+        vectorize_artwork,
+        inputs=[image_input, consent, vector_mode],
+        outputs=[svg_file],
+    )
+
+    gr.Markdown(
+        """
+        ## ReDesign engine status
+        Full ReDesign decomposition is an optional advanced stage, not silently run here.
+        Its published pipeline requires a separate Python 3.12/CUDA environment and a
+        Qwen-Image-Layered model requiring about 55 GB GPU memory. This computer's
+        CPU-only 8 GB setup cannot run that full stage reliably. The local OCR and
+        VTracer stages above remain usable without that GPU.
+        """
     )
 
 if __name__ == "__main__":
     demo.launch(
-        allowed_paths=[os.path.abspath("outputs")],
-        head=auto_download_js
+        server_name="127.0.0.1",
+        server_port=7860,
+        inbrowser=True,
+        allowed_paths=[str(OUTPUT_DIR.resolve())],
     )
