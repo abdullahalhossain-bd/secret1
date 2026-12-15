@@ -1,0 +1,19 @@
+﻿.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.log
+
+# Private analysis data
+analysis_report.json
+analysis_summary.json
+
+# Generated test outputs
+adapter_output/
+layered_output.svg
+vtracer_compat_test.svg
+vtracer_test_artwork.png
+vtracer_test_output.svg
+

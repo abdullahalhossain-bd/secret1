@@ -1,0 +1,15 @@
+﻿.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.log
+**/analysis_report.json
+**/analysis_summary.json
+**/weights/
+**/checkpoints/
+**/models/
+outputs/

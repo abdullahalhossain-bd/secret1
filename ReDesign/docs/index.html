@@ -1,0 +1,1851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- stop mobile browsers from auto-linking emails (which adds underlines) -->
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+    <meta name="description" content="ReDesign: Recovering Editable Design Structures from Images via Agentic Decomposition">
+    <title>ReDesign – Editable Design Recovery from Images</title>
+    <!-- Open Graph / link preview -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="DAVIAN : Official Implementation">
+    <meta property="og:title" content="ReDesign : Recovering Editable Design Structures from Images via Agentic Decomposition">
+    <meta property="og:url" content="https://jintae-00.github.io/ReDesign/">
+    <meta property="og:image" content="https://jintae-00.github.io/ReDesign/assets/figures/intro_teaser_og.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="ReDesign : Recovering Editable Design Structures from Images via Agentic Decomposition">
+    <meta name="twitter:image" content="https://jintae-00.github.io/ReDesign/assets/figures/intro_teaser_og.jpg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --gradient-coral: linear-gradient(135deg, #FF4A6D 0%, #FF4A6D 32%, #5A78FF 68%, #5A78FF 100%);
+            --color-coral-primary: #FF4A6D;
+            --color-blue-primary: #5A78FF;
+            --color-teal: #5A78FF;
+            --color-white: #ffffff;
+            --color-gray-50: #f8f9fa;
+            --color-gray-100: #f0f2f5;
+            --color-gray-200: #e9ecef;
+            --color-gray-300: #dee2e6;
+            --color-gray-400: #ced4da;
+            --color-gray-500: #adb5bd;
+            --color-gray-600: #6c757d;
+            --color-gray-700: #495057;
+            --color-gray-800: #343a40;
+            --color-gray-900: #212529;
+            --font-heading: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --font-body: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --font-mono: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+            --shadow-sm: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+            --shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+            --shadow-lg: 0 1rem 3rem rgba(0, 0, 0, 0.175);
+            --radius: 0.5rem;
+        }
+
+        * { box-sizing: border-box; }
+        /* Width-relative rendering: the whole page is built in rem/clamp/vh, so
+           scaling the root font with viewport width shrinks the SAME layout down
+           proportionally on smaller screens (phones included) instead of
+           reflowing. Capped at 16px so desktops keep the look that's dialed in. */
+        html { scroll-behavior: smooth; font-size: clamp(9px, 1.33vw, 16px); }
+        body {
+            font-family: var(--font-body);
+            font-size: 0.98rem;
+            line-height: 1.6;
+            color: var(--color-gray-900);
+            background: var(--color-white);
+            margin: 0;
+            padding: 0;
+            font-weight: 400;
+        }
+
+        /* Text utilities */
+        .text-center { text-align: center; }
+        .text-muted { color: var(--color-gray-600); }
+        .text-primary { color: var(--color-coral-primary); }
+        .text-gradient {
+            background: var(--gradient-coral);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Spacing */
+        .container {
+            max-width: 1140px;
+            margin: 0 auto;
+            padding: 0 1rem;
+        }
+
+        .narrow {
+            max-width: 950px;
+            margin: 0 auto;
+            padding: 0 1rem;
+        }
+
+        /* Headings */
+        h1 {
+            font-family: var(--font-heading);
+            font-size: 3rem;
+            font-weight: 800;
+            line-height: 1.15;
+            margin: 0 0 1.25rem 0;
+            letter-spacing: -0.02em;
+            background: var(--gradient-coral);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Section headings are solid dark ink so they read on the bold
+           per-panel background colors (the color now lives in the backdrop). */
+        h2 {
+            font-family: var(--font-heading);
+            font-size: 2rem;
+            font-weight: 800;
+            line-height: 1.2;
+            margin: 0 0 1.75rem 0;
+            letter-spacing: -0.01em;
+            color: #1c1d2b;
+        }
+
+        h3 {
+            font-family: var(--font-heading);
+            font-size: 1.35rem;
+            font-weight: 700;
+            line-height: 1.25;
+            margin: 0 0 1.25rem 0;
+            color: #1c1d2b;
+        }
+
+        h4 {
+            font-family: var(--font-heading);
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin: 1rem 0;
+            background: var(--gradient-coral);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        p {
+            font-family: var(--font-body);
+            font-weight: 400;
+            line-height: 1.78;
+            margin-bottom: 1.15rem;
+            color: var(--color-gray-800);
+        }
+
+        /* Links and buttons */
+        a { color: var(--color-coral-primary); text-decoration: none; transition: all 0.15s ease-in-out; }
+        a:hover { opacity: 0.8; }
+
+        .btn {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            font-size: 1.05rem;
+            font-weight: 600;
+            font-family: var(--font-heading);
+            border: none;
+            border-radius: var(--radius);
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            text-decoration: none;
+        }
+
+        .btn-icon {
+            width: 1.15em;
+            height: 1.15em;
+            vertical-align: -0.2em;
+            margin-right: 0.55em;
+        }
+
+        /* Hero — large and spread out so it fills the screen */
+        .hero h1 {
+            font-size: clamp(3.5rem, 11vw, 7.5rem);
+            line-height: 1.02;
+            margin: 0 0 1.8rem 0;          /* gap to the subtitle */
+        }
+        .hero-sub {
+            font-size: clamp(1rem, 1.9vw, 1.35rem);
+            font-weight: 600;
+            line-height: 1.6;
+            margin: 0 auto;
+        }
+        /* Author list (above the affiliation logo, Vector Prism style) */
+        .hero-authors {
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+            margin: 4.5vh 0;   /* more breathing room above (title) and below (logos) */
+        }
+        .hero-authors .author-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.7rem 2.4rem;
+        }
+        .hero-authors .author {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            line-height: 1.35;
+        }
+        .hero-authors .name {
+            font-family: var(--font-heading);
+            font-weight: 700;
+            font-size: 1.22rem;
+            color: #1c1d2b;
+        }
+        .hero-authors .email,
+        .hero-authors a.email:hover {
+            font-size: 0.92rem;
+            color: var(--color-coral-primary);
+            text-decoration: none;
+        }
+        .author-mark {
+            color: var(--color-coral-primary);
+            font-weight: 700;
+        }
+        .author-note {
+            width: 100%;
+            text-align: center;
+            font-size: 1rem;
+            font-weight: 600;
+            color: #1c1d2b;
+            margin-top: 0.5rem;
+        }
+        /* institution superscripts on names + the numbered affiliation list */
+        .author-aff { font-size: 0.72em; vertical-align: super; color: var(--color-gray-800); font-weight: 700; margin-left: 1.5px; }
+        .author-affils {
+            width: 100%; display: flex; flex-wrap: wrap; justify-content: center;
+            gap: 0.3rem 1.6rem; margin-top: 0.55rem; font-size: 0.95rem; font-weight: 600; color: #1c1d2b;
+        }
+        .author-affils sup { color: var(--color-gray-700); font-weight: 700; margin-right: 1.5px; }
+        .hero-affil-wrap { margin: 0 auto; text-align: center; }
+        /* institution logos in a single wide row (scales with the viewport) */
+        .hero-logos {
+            display: flex;
+            flex-wrap: nowrap;
+            justify-content: center;
+            align-items: center;
+            gap: clamp(0.9rem, 2.6vw, 2.4rem);
+            width: 100%;
+            margin: 0 auto;
+        }
+        .hero-affil {
+            flex: 0 1 auto;
+            max-width: 24%;
+            max-height: clamp(2.6rem, 5.2vw, 4.2rem);
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            margin: 0 auto;
+            border: 0;
+            outline: 0;
+            background: transparent;
+            box-shadow: none;      /* blend cleanly with the white hero */
+            border-radius: 0;
+        }
+        /* Helmholtz is a very wide (13:1) mark — give it more width so it isn't tiny */
+        .hero-affil--wide { max-width: 33%; }
+        /* venue line under the KAIST AI logo — matches the hero subtitle
+           (same size/weight + the coral→blue gradient text) */
+        .hero-venue {
+            display: inline-block;            /* gradient spans the TEXT, not the
+                                                 full row, so it starts at red */
+            font-size: clamp(1.35rem, 2.6vw, 1.9rem);
+            font-weight: 700;
+            line-height: 1.6;
+            margin-top: 2.4rem;
+            background: var(--gradient-coral);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            color: transparent;
+        }
+        .hero-btns {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 1.6rem;
+        }
+        .hero-btns .btn {
+            font-size: 1.15rem;
+            padding: 1rem 2.1rem;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .btn-gradient {
+            background: var(--gradient-coral);
+            color: var(--color-white);
+        }
+
+        .btn-gradient:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+            opacity: 0.9;
+        }
+
+        .btn-outline {
+            background: transparent;
+            color: var(--color-coral-primary);
+            border: 2px solid var(--color-coral-primary);
+        }
+
+        .btn-outline:hover {
+            background: var(--color-coral-primary);
+            color: var(--color-white);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+        }
+
+        /* Figures */
+        .figure-wrapper {
+            text-align: center;
+            margin: 3rem 0;
+        }
+
+        figure {
+            margin: 0;
+            padding: 0;
+            text-align: center;
+        }
+
+        img {
+            max-width: 100%;
+            height: auto;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            display: block;
+            margin: 0 auto;
+        }
+
+        figcaption {
+            font-size: 1rem;
+            font-style: italic;
+            color: #000;
+            font-weight: 600;
+            line-height: 1.7;
+            margin-top: 1.5rem;
+            font-family: var(--font-body);
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            margin: 2rem 0;
+            border-collapse: collapse;
+            background: var(--color-white);
+            box-shadow: var(--shadow-sm);
+            border-radius: var(--radius);
+            overflow: hidden;
+        }
+
+        thead {
+            background: var(--color-gray-50);
+            border-bottom: 2px solid var(--color-gray-200);
+        }
+
+        th {
+            padding: 1rem;
+            text-align: center;
+            font-weight: 700;
+            font-size: 1rem;
+            color: var(--color-gray-900);
+            font-family: var(--font-heading);
+        }
+
+        td {
+            padding: 1rem;
+            text-align: center;
+            font-size: 1rem;
+            border-bottom: 1px solid var(--color-gray-200);
+            font-family: var(--font-body);
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .bold-best {
+            font-weight: 700;
+            color: var(--color-coral-primary);
+            text-decoration: underline;
+            text-decoration-thickness: 3px;
+            text-underline-offset: 4px;
+        }
+
+        /* Callout box */
+        .callout {
+            background: linear-gradient(135deg, rgba(255, 74, 109, 0.08) 0%, rgba(90, 120, 255, 0.08) 100%);
+            border-left: 4px solid var(--color-coral-primary);
+            padding: 2rem;
+            margin: 2rem 0;
+            border-radius: var(--radius);
+        }
+
+        .callout p {
+            margin: 0.8rem 0;
+            line-height: 1.8;
+            color: var(--color-gray-800);
+            font-family: var(--font-body);
+        }
+
+        /* Sections */
+        section { margin: 3rem 0; }
+
+        .section-band {
+            background: var(--color-gray-50);
+            padding: 4rem 0;
+            margin: 3rem 0;
+        }
+
+        .stat-card {
+            background: var(--color-white);
+            padding: 2rem;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            border-top: 4px solid transparent;
+            border-image: var(--gradient-coral) 1;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            background: linear-gradient(135deg, rgba(255, 74, 109, 0.05) 0%, rgba(90, 120, 255, 0.05) 100%);
+            transform: translateY(-4px);
+            box-shadow: var(--shadow);
+        }
+
+        .stat-number {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin: 1rem 0;
+            background: var(--gradient-coral);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-family: var(--font-heading);
+        }
+
+        .stat-label {
+            font-size: 0.95rem;
+            color: var(--color-gray-700);
+            margin: 0;
+            font-family: var(--font-body);
+            font-weight: 600;
+        }
+
+        /* Action cards */
+        .action-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 1.15rem;
+            margin: 1.25rem 0;
+        }
+        /* Grow-the-Tree action cards: a bit wider than the text column */
+        .method-panel .action-grid { width: 120%; margin-left: -10%; }
+
+        .action-grid.six-col {
+            grid-template-columns: repeat(6, 1fr);
+        }
+
+        .action-card {
+            background: var(--color-white);
+            border: 1.5px solid var(--color-gray-200);
+            border-radius: var(--radius);
+            padding: 0.85rem 0.7rem;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+
+        .action-card:hover {
+            box-shadow: var(--shadow);
+            transform: translateY(-4px);
+            border-color: var(--color-coral-primary);
+        }
+
+        .action-title {
+            font-weight: 700;
+            font-size: 0.85rem;
+            line-height: 1.25;
+            margin-bottom: 0;
+            background: var(--gradient-coral);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-family: var(--font-heading);
+        }
+
+        .action-desc {
+            font-size: 0.8rem;
+            color: var(--color-gray-600);
+            line-height: 1.4;
+            font-family: var(--font-body);
+        }
+
+        /* Comparison grid */
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 1rem;
+            margin: 2rem 0;
+            padding: 1.5rem;
+            background: var(--color-gray-50);
+            border-radius: var(--radius);
+        }
+
+        .comparison-item {
+            text-align: center;
+        }
+
+        .comparison-img {
+            aspect-ratio: 1;
+            width: 100%;
+            height: auto;
+            border-radius: 0.25rem;
+            background: #000;
+            object-fit: cover;
+            margin-bottom: 0.5rem;
+        }
+
+        .comparison-ours .comparison-img {
+            border: 2px solid var(--color-coral-primary);
+            box-shadow: 0 0 0 3px rgba(255, 74, 109, 0.2);
+        }
+
+        .comparison-label {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--color-gray-700);
+            font-family: var(--font-heading);
+        }
+
+        .comparison-ours .comparison-label {
+            color: var(--color-coral-primary);
+        }
+
+        /* Benchmark grid */
+        .benchmark-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1.5rem;
+            margin: 2rem 0;
+        }
+
+        /* Smaller numbers in the Figma-909 benchmark cards */
+        .benchmark-grid .stat-number { font-size: 1.6rem; margin: 0.6rem 0; }
+        .benchmark-grid .stat-label { font-size: 0.85rem; }
+        .benchmark-grid .stat-license { font-size: 1.1rem; }
+
+        /* Reveal animations */
+        .reveal {
+            opacity: 0;
+            transform: translateY(42px);
+            transition: opacity 0.95s cubic-bezier(0.16, 1, 0.3, 1), transform 0.95s cubic-bezier(0.16, 1, 0.3, 1);
+            will-change: transform, opacity;
+        }
+
+        .reveal.is-in {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* ============================================
+           Full-page scroll engine (FullPage.js style)
+           JS hijacks wheel/touch so the native scrollbar never
+           moves; each gesture flips the WHOLE viewport to the next
+           full-screen section. Gated by html.fp-on, so with no JS
+           or reduced-motion it stays a normal scrolling page.
+           ============================================ */
+        html.fp-on,
+        html.fp-on body {
+            height: 100%;
+            overflow: hidden;
+        }
+
+        /* #fp stacks panels vertically and SLIDES (translateY): each gesture
+           flips the whole viewport — scroll down → next rises from below,
+           scroll up → previous drops in from above (the reference feel).
+           Opaque panels mean each bold background fully covers the screen. */
+        #fp { will-change: transform; }
+        html.fp-on #fp {
+            transition: transform 0.85s cubic-bezier(0.83, 0, 0.17, 1) !important;
+        }
+
+        /* Each direct child of #fp is one full-BLEED panel: it spans the whole
+           viewport (so its background color covers the screen) while its
+           content is constrained to a centered column. */
+        html.fp-on #fp > header,
+        html.fp-on #fp > section,
+        html.fp-on #fp > footer {
+            width: 100%;
+            max-width: none;
+            height: 100vh;
+            height: 100dvh;
+            margin: 0;
+            /* start content high on the page and let it breathe top-to-bottom
+               rather than bunching it in the dead center */
+            padding: 7vh 1.5rem 5vh;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: center;
+            scrollbar-width: none;
+        }
+        /* keep the content itself in a readable centered column */
+        html.fp-on #fp > header > *,
+        html.fp-on #fp > section > *,
+        html.fp-on #fp > footer > * {
+            width: 100%;
+            max-width: 950px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        /* hero spreads its content from top to bottom; ReDesign sits higher */
+        html.fp-on #fp > header.hero {
+            justify-content: space-between;
+            padding-top: 5.5vh;
+            padding-bottom: 8vh;
+        }
+        /* let the logo row breathe wider than the 950px text column */
+        html.fp-on #fp > header.hero > .hero-affil-wrap {
+            max-width: min(1120px, 94vw);
+        }
+        /* statements: grouped & vertically centered, tighter spacing */
+        html.fp-on #fp > section.fp-statement {
+            justify-content: center;
+            padding-top: 9vh;
+            padding-bottom: 9vh;
+        }
+        /* content panels that should sit vertically centered */
+        html.fp-on #fp > section.fp-center {
+            justify-content: safe center;
+        }
+        /* playground sits toward the top so its header clears the thumbnail strip */
+        html.fp-on #fp > section.pg-panel {
+            justify-content: flex-start;
+            padding-top: 3.2vh !important;
+        }
+        html.fp-on #fp > header::-webkit-scrollbar,
+        html.fp-on #fp > section::-webkit-scrollbar,
+        html.fp-on #fp > footer::-webkit-scrollbar { width: 0; height: 0; }
+
+        /* Centering supplies the space above titles in full-page mode;
+           neutralize big flow-margins that would overflow a panel. */
+        html.fp-on #fp > header h1,
+        html.fp-on #fp > section h1,
+        html.fp-on #fp > section h2,
+        html.fp-on #fp > section h3 { margin-top: 0; }
+
+        /* Keep figures within a single screen (with breathing room above/below). */
+        #fp figure { margin: 2.6rem auto; }
+        html.fp-on #fp figure img { max-height: 60vh; height: auto; }
+        /* dense panels (heading + paragraph + cards + figure) need a smaller
+           figure so the whole panel fits one screen and nothing is clipped */
+        html.fp-on #fp figure.dense-fig img { max-height: 42vh; }
+        html.fp-on #fp figure.method-fig img { max-height: 53vh; }
+        html.fp-on #fp figure.method-fig { margin: 1rem auto; } /* dense panel: keep tight */
+        /* method panel is content-dense → trim its padding so the bigger
+           figure still fits one screen */
+        html.fp-on #fp > section.method-panel { padding-top: 3vh; padding-bottom: 2vh; }
+        /* tighten the gaps inside the method panel */
+        html.fp-on #fp > section.method-panel h2 { margin-bottom: 0.8rem; }
+        html.fp-on #fp > section.method-panel h3 { margin-bottom: 0.5rem; }
+        html.fp-on #fp > section.method-panel .action-grid { margin-top: 0.6rem; margin-bottom: 2rem; }
+        html.fp-on #fp figure.intro-fig img { max-height: 65vh; }
+        html.fp-on #fp figure.tall-fig img { max-height: 54vh; }
+        /* extra breathing room above/below a figure */
+        html.fp-on #fp figure.airy-fig { margin: 3.6rem auto; }
+
+        /* de-boxed 'What ReDesign Does' lead paragraph */
+        .whatwedo-lead {
+            font-size: 1.04rem;
+            line-height: 1.95;
+            color: var(--color-gray-700);
+            max-width: 820px;
+            margin: 0 auto;
+        }
+
+        /* Right-side pagination dots (FullPage.js style) */
+        #fp-nav { display: none; }
+        html.fp-on #fp-nav {
+            position: fixed;
+            top: 50%;
+            right: 22px;
+            transform: translateY(-50%);
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+        }
+        #fp-nav button {
+            width: 11px;
+            height: 11px;
+            padding: 0;
+            border: 2px solid var(--color-gray-400);
+            border-radius: 50%;
+            background: transparent;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        #fp-nav button:hover { border-color: var(--color-coral-primary); }
+        #fp-nav button.active {
+            border-color: transparent;
+            background: var(--gradient-coral);
+            transform: scale(1.3);
+        }
+
+        /* ============================================
+           Intro statement panels (full-page slides)
+           ============================================ */
+        .fp-statement { }
+
+        .toss-eyebrow {
+            display: inline-block;
+            font-family: var(--font-heading);
+            font-size: 1.45rem;
+            font-weight: 800;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #43314f;
+            margin-bottom: 4.5rem;
+        }
+
+        /* solid dark so it reads on the bold panel backgrounds */
+        .toss-headline {
+            font-family: var(--font-heading);
+            font-size: clamp(1.7rem, 4.5vw, 3.1rem);
+            font-weight: 800;
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            margin: 0 0 4.5rem 0;
+            color: #1c1d2b;
+        }
+
+        .toss-sub {
+            font-family: var(--font-body);
+            font-size: clamp(1.2rem, 2vw, 1.55rem);
+            font-weight: 500;
+            line-height: 2.05;
+            color: #3a3b4f;
+            margin: 0 auto;
+            max-width: 780px;
+        }
+
+        /* Negative tone */
+        .negative-tone {
+            background: none !important;
+            -webkit-background-clip: unset !important;
+            -webkit-text-fill-color: unset !important;
+            background-clip: unset !important;
+            color: #C41C3B !important;
+            font-weight: 600;
+        }
+
+        /* Footer */
+        footer {
+            background: var(--color-gray-50);
+            padding: 3rem 0;
+            margin-top: 3rem;
+            border-top: 1px solid var(--color-gray-200);
+            text-align: center;
+        }
+
+        .footer-text {
+            font-size: 1rem;
+            color: var(--color-gray-600);
+            margin: 0.5rem 0;
+            font-family: var(--font-body);
+        }
+
+        /* Responsive: grids keep their desktop column counts at every width
+           (same layout everywhere) and shrink via the width-relative root font;
+           only heading sizes are nudged down a touch on small screens. */
+        @media (max-width: 768px) {
+            h1 { font-size: 2.5rem; }
+            h2 { font-size: 1.8rem; }
+            .toss-headline { font-size: clamp(1.8rem, 8vw, 2.6rem); }
+            .toss-sub { font-size: 1.15rem; }
+        }
+
+        @media (max-width: 576px) {
+            h1 { font-size: 2rem; }
+            h2 { font-size: 1.5rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+            .reveal { opacity: 1; transform: none; }
+        }
+        /* ============================================
+           Edit Playground
+           ============================================ */
+        .pg-panel { padding-top: 4.5vh !important; padding-bottom: 3.5vh !important; }
+        .pg { width: 100%; max-width: 1180px; }
+        .pg-sub { display: flex; justify-content: center; align-items: flex-start; gap: 0.6rem; font-family: var(--font-body); color: #1c1d2b; font-weight: 400; font-size: 0.86rem; line-height: 1.4; margin: 0 auto 2.4rem; max-width: 760px; }
+        /* pretty numbered-step badge */
+        .pg-step {
+            flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+            width: 1.4rem; height: 1.4rem; border-radius: 50%; margin-top: 0.05rem;
+            background: var(--gradient-coral); color: #fff;
+            font-family: var(--font-heading); font-weight: 800; font-size: 0.8rem; line-height: 1;
+            box-shadow: 0 1px 3px rgba(255,74,109,.28);
+        }
+
+        .pg-previews {
+            display: flex; gap: 0.7rem; overflow-x: auto; padding: 0.3rem 0.2rem 0.9rem;
+            scrollbar-width: thin;
+        }
+        .pg-thumb {
+            flex: 0 0 auto; width: 7.25rem; height: 5.25rem; padding: 0; border: 2px solid var(--color-gray-200);
+            border-radius: 10px; overflow: hidden; cursor: pointer; background: #fff; line-height: 0;
+            transition: border-color .2s, transform .2s, box-shadow .2s;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .pg-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .pg-thumb:hover { border-color: var(--color-coral-primary); transform: translateY(-2px); }
+        .pg-thumb.active { border-color: var(--color-coral-primary); box-shadow: 0 0 0 3px rgba(255,74,109,.22); }
+
+        .pg-editor { display: flex; gap: 1.1rem; align-items: stretch; margin-top: 1.9rem; }
+        .pg-stage-col { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+        .pg-toolbar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.55rem; }
+        .pg-modes { display: inline-flex; border: 1.5px solid var(--color-gray-300); border-radius: 9px; overflow: hidden; }
+        .pg-modes button {
+            padding: 0.42rem 0.95rem; border: 0; background: #fff; cursor: pointer;
+            font-family: var(--font-heading); font-weight: 700; font-size: 0.82rem; color: var(--color-gray-700);
+        }
+        .pg-modes button.active { background: var(--gradient-coral); color: #fff; }
+        .pg-hint { display: block; }
+        .pg-line { display: flex; align-items: flex-start; gap: 0.6rem; }
+        .pg-line + .pg-line { margin-top: 0.55rem; }
+        .pg-line-1, .pg-line-2 { font-family: var(--font-body); font-size: 0.86rem; font-weight: 400; color: #1c1d2b; line-height: 1.4; }
+        .pg-reset {
+            width: 100%; border: 1.5px solid var(--color-gray-300); background: #fff; border-radius: 9px;
+            padding: 0.55rem 0; font-family: var(--font-heading); font-weight: 700; font-size: 0.85rem;
+            color: var(--color-gray-700); cursor: pointer; transition: all .15s;
+        }
+        .pg-reset:hover { border-color: var(--color-coral-primary); color: var(--color-coral-primary); }
+
+        .pg-stage-outer {
+            flex: 1 1 auto; display: flex; align-items: center; justify-content: center;
+            min-height: 0; border-radius: 12px; padding: 10px;
+            background: #ffffff;
+        }
+        .pg-stage {
+            position: relative; background: #fff; box-shadow: var(--shadow); overflow: hidden;
+            user-select: none; touch-action: none; flex: 0 0 auto;
+        }
+        .pg-el { position: absolute; pointer-events: none; }
+        .pg-el > img { width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; box-shadow: none; border-radius: 0; }
+        /* selection: a pink stroke drawn exactly on the mask's OUTER boundary
+           (a canvas ring), never a fill and never the bbox rectangle */
+        .pg-outline { position: absolute; pointer-events: none; z-index: 6; }
+        .pg-tint {
+            position: absolute; inset: 0; opacity: 0; pointer-events: none;
+            -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+            -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+        }
+        .pg-el.object .pg-tint { mix-blend-mode: color; }
+        .pg-el .pg-rot {
+            position: absolute; left: 50%; top: -26px; width: 14px; height: 14px; margin-left: -7px;
+            background: var(--color-coral-primary); border: 2px solid #fff; border-radius: 50%;
+            box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; display: none;
+        }
+        .pg-el .pg-rot::before { content: ''; position: absolute; left: 50%; top: 12px; width: 2px; height: 14px; margin-left: -1px; background: var(--color-coral-primary); }
+        .pg-el.selected .pg-rot { display: block; pointer-events: auto; }
+
+        .pg-side {
+            flex: 0 0 16rem; background: #fff; border: 1.5px solid var(--color-gray-200); border-radius: 14px;
+            padding: 1rem 1.05rem; display: flex; flex-direction: column; gap: 0.85rem; align-self: stretch;
+        }
+        .pg-side h4 { font-family: var(--font-heading); font-size: 0.95rem; color: #1c1d2b; margin: 0; }
+        .pg-sel-name { font-size: 0.8rem; font-weight: 700; color: var(--color-gray-700); word-break: break-all; min-height: 1em; }
+        .pg-ctl { display: flex; flex-direction: column; gap: 0.35rem; }
+        .pg-ctl > span { font-family: var(--font-heading); font-weight: 700; font-size: 0.78rem; color: var(--color-gray-700); display: flex; justify-content: space-between; }
+        .pg-ctl input[type=range] { width: 100%; accent-color: var(--color-coral-primary); }
+        .pg-ctl input[type=color] { width: 100%; height: 32px; border: 1px solid var(--color-gray-300); border-radius: 8px; background: #fff; cursor: pointer; }
+        .pg-row { display: flex; gap: 0.5rem; }
+        .pg-row button {
+            flex: 1; border: 1.5px solid var(--color-gray-300); background: #fff; border-radius: 8px;
+            padding: 0.45rem 0; font-family: var(--font-heading); font-weight: 700; font-size: 0.8rem;
+            color: var(--color-gray-700); cursor: pointer; transition: all .15s;
+        }
+        .pg-row button:hover { border-color: var(--color-coral-primary); color: var(--color-coral-primary); }
+        .pg-del { width: 100%; border: 1.5px solid #ffd0d8; background: #fff5f7; color: #d6193f; border-radius: 9px;
+            padding: 0.55rem 0; font-family: var(--font-heading); font-weight: 700; font-size: 0.85rem; cursor: pointer; }
+        .pg-del:hover { background: #ffe0e6; }
+        .pg-side.disabled .pg-ctl, .pg-side.disabled .pg-del { opacity: 0.45; pointer-events: none; }
+        .pg-empty-note { font-size: 0.82rem; color: var(--color-gray-500); line-height: 1.5; }
+
+        /* No mobile reflow for the playground: the stage + side panel keep the
+           same side-by-side layout at every width and scale down via the
+           width-relative root font + flex (sidebar is 16rem, stage auto-fits). */
+    </style>
+</head>
+<body>
+    <nav id="fp-nav" aria-label="Section navigation"></nav>
+    <div id="fp">
+    <!-- HERO SECTION -->
+    <header class="hero text-center">
+        <div class="hero-head reveal">
+            <h1 class="text-gradient">ReDesign</h1>
+            <h4 class="text-muted hero-sub">Recovering Editable Design Structures from Images via Agentic Decomposition</h4>
+        </div>
+        <div class="hero-authors reveal">
+            <div class="author-row">
+                <span class="author"><span class="name">Jooyeol Yun<sup class="author-mark">*</sup><sup class="author-aff">1</sup></span><a class="email" href="mailto:blizzard072@kaist.ac.kr">blizzard072@kaist.ac.kr</a></span>
+                <span class="author"><span class="name">Jintae Park<sup class="author-mark">*</sup><sup class="author-aff">1</sup></span><a class="email" href="mailto:sonjt00@kaist.ac.kr">sonjt00@kaist.ac.kr</a></span>
+                <span class="author"><span class="name">Hyesu Lim<sup class="author-aff">2</sup></span><a class="email" href="mailto:hye.lim@helmholtz-munich.de">hye.lim@helmholtz-munich.de</a></span>
+                <span class="author"><span class="name">Junha Hyung<sup class="author-aff">1</sup></span><a class="email" href="mailto:sharpeeee@kaist.ac.kr">sharpeeee@kaist.ac.kr</a></span>
+            </div>
+            <div class="author-row">
+                <span class="author"><span class="name">Hyungjin Chung<sup class="author-aff">3,4</sup></span><a class="email" href="mailto:hj.chung@korea.ac.kr">hj.chung@korea.ac.kr</a></span>
+                <span class="author"><span class="name">Jaegul Choo<sup class="author-aff">1</sup></span><a class="email" href="mailto:jchoo@kaist.ac.kr">jchoo@kaist.ac.kr</a></span>
+            </div>
+            <div class="author-note"><sup class="author-mark">*</sup> Equal contribution</div>
+            <div class="author-affils">
+                <span><sup>1</sup>KAIST AI, Daejeon, Korea</span>
+                <span><sup>2</sup>Helmholtz Munich, Neuherberg, Germany</span>
+                <span><sup>3</sup>Korea University</span>
+                <span><sup>4</sup>EverEx</span>
+            </div>
+        </div>
+        <div class="reveal hero-affil-wrap">
+            <div class="hero-logos">
+                <img class="hero-affil" src="assets/logo_kaist.svg" alt="KAIST AI">
+                <img class="hero-affil hero-affil--wide" src="assets/logo_helmholtz.svg" alt="Helmholtz Munich">
+                <img class="hero-affil" src="assets/logo_ku.png" alt="Korea University">
+                <img class="hero-affil" src="assets/logo_everex.png" alt="EverEx">
+            </div>
+            <div class="hero-venue">ECCV 2026</div>
+        </div>
+        <div class="hero-btns reveal">
+            <a href="https://arxiv.org/abs/2607.25565" class="btn btn-outline"><img class="btn-icon" src="https://cdn.simpleicons.org/arxiv/B31B1B" alt="" aria-hidden="true"> Paper</a>
+            <a href="https://github.com/jintae-00/ReDesign" class="btn btn-outline"><img class="btn-icon" src="https://cdn.simpleicons.org/github/181717" alt="" aria-hidden="true"> Code</a>
+            <a href="https://huggingface.co/datasets/Jintae-Park/ReDesign-Figma909" class="btn btn-outline"><img class="btn-icon" src="https://cdn.simpleicons.org/huggingface/FFD21E" alt="" aria-hidden="true"> Dataset</a>
+        </div>
+    </header>
+
+    <!-- INTRO STATEMENTS (full-page slides) -->
+    <section class="narrow text-center fp-statement">
+        <span class="toss-eyebrow reveal">The Problem</span>
+        <h2 class="toss-headline reveal">A flat image is a dead end.</h2>
+        <p class="toss-sub reveal">When the design file is lost, only pixels remain.<br>You can't move an element, recolor a shape, fix a typo, or reflow the layout.</p>
+    </section>
+    <section class="narrow text-center fp-statement">
+        <span class="toss-eyebrow reveal">The Idea</span>
+        <h2 class="toss-headline reveal">ReDesign grows the design back.</h2>
+        <p class="toss-sub reveal">A vision-language controller rebuilds the layer hierarchy as a tree, coarse to fine,<br>verifying every step until each element is atomic.</p>
+    </section>
+    <section class="narrow text-center fp-statement">
+        <span class="toss-eyebrow reveal">The Result</span>
+        <h2 class="toss-headline reveal">Every element, editable again.</h2>
+        <p class="toss-sub reveal">Text layers, vector shapes, grouped elements with z-order<br>recovered from a single image, ready to re-edit.</p>
+    </section>
+
+    <!-- EDIT PLAYGROUND -->
+    <section class="narrow pg-panel" id="playground">
+        <div class="pg">
+            <h2 class="text-center reveal" style="margin-bottom:1.4rem;">ReDesign Recovery: Edit Playground</h2>
+            <p class="pg-sub reveal"><span class="pg-step">1</span><span>Pick a design to see how the ReDesign agent recovered editable design structures.</span></p>
+            <div class="pg-previews reveal" id="pgPreviews"></div>
+            <div class="pg-editor reveal">
+                <div class="pg-stage-col">
+                    <div class="pg-toolbar">
+                        <span class="pg-hint" id="pgHint"><span class="pg-line pg-line-1"><span class="pg-step">2</span><span>Click an element to select &middot; drag to move &middot; use the handle to rotate.</span></span><span class="pg-line pg-line-2"><span class="pg-step">3</span><span>On the right, adjust the selected element&rsquo;s opacity, rotation, scale, color, and z-order, or delete it.</span></span></span>
+                    </div>
+                    <div class="pg-stage-outer" id="pgStageOuter">
+                        <div class="pg-stage" id="pgStage"></div>
+                    </div>
+                </div>
+                <aside class="pg-side disabled" id="pgSide">
+                    <h4>Selected element</h4>
+                    <div class="pg-sel-name" id="pgSelName">Click an element on the canvas.</div>
+                    <div class="pg-ctl">
+                        <span>Opacity <b id="pgOpacityVal">100%</b></span>
+                        <input type="range" id="pgOpacity" min="0" max="100" value="100">
+                    </div>
+                    <div class="pg-ctl">
+                        <span>Rotation <b id="pgRotVal">0°</b></span>
+                        <input type="range" id="pgRotation" min="-180" max="180" value="0">
+                    </div>
+                    <div class="pg-ctl">
+                        <span>Scale <b id="pgScaleVal">100%</b></span>
+                        <input type="range" id="pgScale" min="20" max="300" value="100">
+                    </div>
+                    <div class="pg-ctl">
+                        <span>Recolor</span>
+                        <input type="color" id="pgColor" value="#ff4a6d">
+                        <button class="pg-row" id="pgColorReset" type="button" style="border:1.5px solid var(--color-gray-300);background:#fff;border-radius:8px;padding:0.35rem 0;font-family:var(--font-heading);font-weight:700;font-size:0.76rem;color:var(--color-gray-700);cursor:pointer;">Clear recolor</button>
+                    </div>
+                    <div class="pg-ctl">
+                        <span>Z-Order</span>
+                        <div class="pg-row">
+                            <button id="pgBack" type="button">⬇ Back</button>
+                            <button id="pgFront" type="button">⬆ Front</button>
+                        </div>
+                    </div>
+                    <button class="pg-del" id="pgDelete" type="button">🗑 Delete element</button>
+                    <button class="pg-reset" id="pgReset" type="button">↺ Reset</button>
+                </aside>
+            </div>
+        </div>
+    </section>
+
+    <!-- WHAT REDESIGN DOES + INTRO FIGURE -->
+    <section class="narrow text-center fp-center">
+        <h2 class="reveal">What ReDesign Does</h2>
+        <p class="reveal whatwedo-lead">ReDesign recovers a fully editable design hierarchy from a single image.<br>A vision-language agent extracts semantic text layers, vector shapes, and grouped elements, making every element editable.</p>
+        <figure class="reveal intro-fig" style="margin-top: 3.2rem;">
+            <img src="assets/figures/intro_teaser.webp" alt="ReDesign: from flat image to editable design" style="max-width: 100%;">
+        </figure>
+    </section>
+
+    <!-- METHOD SECTION -->
+    <section class="narrow method-panel fp-center">
+        <h2 class="text-center reveal">The Agentic Approach: Grow the Tree</h2>
+        <p style="text-align: center; font-size: 1.02rem;" class="reveal">
+            Starting from the whole image as the root, a VLM controller expands an editable layer hierarchy<br>by selecting and composing specialized tool actions across modalities,<br>checking the validity of each editable element, and repeating until every element is atomic and editable.
+        </p>
+
+        <h3 class="text-center reveal" style="margin-top: 1.2rem;">Five Tool-Backed Actions</h3>
+        <div class="action-grid reveal">
+            <div class="action-card reveal">
+                <div class="action-title">Text extraction</div>
+            </div>
+            <div class="action-card reveal">
+                <div class="action-title">Multi-layer decomposition</div>
+            </div>
+            <div class="action-card reveal">
+                <div class="action-title">Connected Component Labeling</div>
+            </div>
+            <div class="action-card reveal">
+                <div class="action-title">Detection & Segmentation</div>
+            </div>
+            <div class="action-card reveal">
+                <div class="action-title">Vectorization & Typography</div>
+            </div>
+        </div>
+
+        <figure class="reveal method-fig" style="margin-top: 1.25rem;">
+            <img src="assets/figures/method_main.webp" alt="Agentic tree expansion with tool actions and verification" style="max-width: 100%;">
+        </figure>
+    </section>
+
+    <!-- RESULTS: PARSING ACCURACY (QUANTITATIVE) -->
+    <section class="narrow fp-center">
+        <h2 class="text-center reveal">Reconstruction Accuracy</h2>
+        <p style="text-align: center; font-size: 1.15rem;" class="reveal">
+            On the Figma-909 benchmark of 909 real-world designs, ReDesign wins on every metric.
+        </p>
+
+        <div style="overflow-x: auto; margin-top: 3rem;" class="reveal">
+            <table class="narrow">
+                <thead>
+                    <tr>
+                        <th style="text-align: left;">Method</th>
+                        <th>L1 ↓</th>
+                        <th>PSNR ↑</th>
+                        <th>LPIPS ↓</th>
+                        <th>PQ ↑</th>
+                        <th>F1 ↑</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="reveal">
+                        <td style="text-align: left;">VTracer</td>
+                        <td>0.0977</td>
+                        <td>20.487</td>
+                        <td>0.1917</td>
+                        <td>24.64</td>
+                        <td>0.309</td>
+                    </tr>
+                    <tr class="reveal">
+                        <td style="text-align: left;">LayerD</td>
+                        <td>0.0704</td>
+                        <td>16.141</td>
+                        <td>0.3381</td>
+                        <td>30.09</td>
+                        <td>0.350</td>
+                    </tr>
+                    <tr class="reveal">
+                        <td style="text-align: left;">Qwen-Image-Layered</td>
+                        <td>0.0493</td>
+                        <td>26.192</td>
+                        <td>0.1073</td>
+                        <td>35.37</td>
+                        <td>0.429</td>
+                    </tr>
+                    <tr class="reveal">
+                        <td style="text-align: left;">Tool Agent</td>
+                        <td>0.0493</td>
+                        <td>13.923</td>
+                        <td>0.3869</td>
+                        <td>45.33</td>
+                        <td>0.527</td>
+                    </tr>
+                    <tr style="background: rgba(255, 74, 109, 0.05);" class="reveal">
+                        <td style="text-align: left;"><strong class="text-gradient">Ours</strong></td>
+                        <td class="bold-best">0.0431</td>
+                        <td class="bold-best">26.286</td>
+                        <td class="bold-best">0.0883</td>
+                        <td class="bold-best">45.37</td>
+                        <td class="bold-best">0.535</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- RESULTS: PARSING ACCURACY (QUALITATIVE) -->
+    <section class="narrow fp-center fp-down">
+        <h2 class="text-center reveal">Per-Element Reconstruction</h2>
+        <figure class="reveal" style="margin: 2.8rem auto;">
+            <img src="assets/figures/exp_accuracy_quali.webp" alt="Per-element reconstruction across methods" style="max-width: 100%;">
+            <figcaption>The ReDesign agent reconstructs each design element (highlighted in green) more accurately than the baselines.</figcaption>
+        </figure>
+    </section>
+
+    <!-- RESULTS: EDITABILITY -->
+    <section class="section-band fp-center fp-down">
+        <div class="narrow">
+            <h2 class="text-center reveal">Editability: Structure That Survives Edits</h2>
+            <p style="text-align: center; font-size: 1.15rem;" class="reveal">
+                Six atomic edits on reconstructed designs, measured against ground truth. ReDesign dominates on all axes.
+            </p>
+
+            <h3 class="text-center reveal" style="margin-top: 2rem;">Edit Types Tested</h3>
+            <div class="action-grid six-col reveal">
+                <div class="action-card reveal">
+                    <div class="action-title">Delete</div>
+                </div>
+                <div class="action-card reveal">
+                    <div class="action-title">Opacity</div>
+                </div>
+                <div class="action-card reveal">
+                    <div class="action-title">Recolor</div>
+                </div>
+                <div class="action-card reveal">
+                    <div class="action-title">Rotation</div>
+                </div>
+                <div class="action-card reveal">
+                    <div class="action-title">Transition</div>
+                </div>
+                <div class="action-card reveal">
+                    <div class="action-title">Z-Order</div>
+                </div>
+            </div>
+
+            <figure class="reveal dense-fig" style="margin: 2rem auto;">
+                <img src="assets/figures/exp_editability_quanti.webp" alt="Editability metrics across atomic edits" style="max-width: 100%;">
+                <figcaption>(a) SSIM after edit replay. ReDesign is highest on all axes. (b) Text recall after text edits.<br>ReDesign dominates. Results show structure survives diverse real edits.</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <!-- RESULTS: EDITABILITY (QUALITATIVE) -->
+    <section class="narrow fp-center">
+        <h2 class="text-center reveal">Edit Examples: Before & After</h2>
+        <p style="text-align: center; font-size: 1.15rem;" class="reveal">
+            ReDesign applies each edit cleanly to the correct element. Baselines move wrong regions or corrupt the layout.
+        </p>
+        <figure class="reveal tall-fig" style="margin: 2.4rem auto;">
+            <img src="assets/figures/exp_edit_quali.webp" alt="Qualitative edit examples" style="max-width: 100%;">
+            <figcaption>Each row: ground-truth edit (left) vs. output under each method.<br>ReDesign's edits are precise and preserve layout integrity, while baselines fail or distort.</figcaption>
+        </figure>
+    </section>
+
+    <!-- ANALYSIS: VS GENERATIVE EDITING -->
+    <section class="section-band fp-center">
+        <div class="narrow">
+            <h2 class="text-center reveal">Why Structure Beats Pixel Regeneration</h2>
+            <p style="text-align: center; font-size: 1.15rem;" class="reveal">
+                Generative editors (Nano Banana 2) edit pixel-space: instructions leak, layouts blur, precision fails.<br>ReDesign exposes discrete layers with explicit position and rotation, so edits execute exactly.
+            </p>
+            <figure class="reveal airy-fig">
+                <img src="assets/figures/analysis_nanobanana_failure.webp" alt="ReDesign vs generative editor precision" style="max-width: 100%;">
+                <figcaption>Three move/rotate instructions: ReDesign (green, top) executes each precisely on the isolated layer.<br>Nano Banana 2 (red, bottom) misplaces and corrupts surrounding design.</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <!-- FIGMA-909 BENCHMARK -->
+    <section class="narrow text-center fp-center">
+        <h2 class="reveal">Figma-909: The Benchmark</h2>
+        <p style="text-align: center; font-size: 1.15rem;" class="reveal">
+            To evaluate editability at scale, we introduce the Figma Edit Replay Benchmark.
+        </p>
+        <div class="benchmark-grid" style="margin-top: 3.5rem;">
+            <div class="stat-card reveal">
+                <div class="stat-label">Real-World Frames</div>
+                <div class="stat-number">909</div>
+            </div>
+            <div class="stat-card reveal">
+                <div class="stat-label">Unique Authors</div>
+                <div class="stat-number">288</div>
+            </div>
+            <div class="stat-card reveal">
+                <div class="stat-label">Figma Files</div>
+                <div class="stat-number">389</div>
+            </div>
+            <div class="stat-card reveal">
+                <div class="stat-label">License</div>
+                <div class="stat-number stat-license" style="background: var(--gradient-coral); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">CC BY 4.0</div>
+            </div>
+        </div>
+        <p class="text-muted" style="font-size: 1.1rem; margin-top: 2rem;" class="reveal">
+            All 909 frames redistributed under CC BY 4.0 with full attribution. <a href="https://huggingface.co/datasets/Jintae-Park/ReDesign-Figma909" target="_blank">Download on HuggingFace</a>.
+        </p>
+
+        <div class="footer-text reveal" style="margin-top: 3rem; border-top: 1px solid var(--color-gray-200); padding-top: 2rem;">
+            <p>ReDesign: Recovering Editable Design Structures from Images via Agentic Decomposition</p>
+            <p style="font-size: 0.95rem; color: var(--color-gray-500);">
+                Figma-909: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" style="color: var(--color-gray-500);">CC BY 4.0</a> ·
+                Code: <a href="https://github.com/jintae-00/ReDesign/blob/main/LICENSE" target="_blank" style="color: var(--color-gray-500);">MIT</a>
+            </p>
+        </div>
+    </section>
+    </div><!-- /#fp -->
+
+    <script>
+        const setupRevealObserver = () => {
+            const options = {
+                threshold: 0.15,
+                rootMargin: '0px 0px -10% 0px',
+            };
+
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('is-in');
+                        observer.unobserve(entry.target);
+                    }
+                });
+            }, options);
+
+            document.querySelectorAll('.reveal').forEach(el => {
+                // Check if element is already visible in viewport
+                const rect = el.getBoundingClientRect();
+                const isVisible = rect.top < window.innerHeight && rect.bottom > 0;
+
+                if (isVisible) {
+                    // Already in viewport: show immediately
+                    el.classList.add('is-in');
+                } else {
+                    // Not in viewport: observe for later reveal
+                    observer.observe(el);
+                }
+            });
+        };
+
+        /* ============================================
+           Full-page scroll engine (FullPage.js style)
+           Hijacks wheel/touch/keys so the native scrollbar never
+           moves; each gesture flips the whole viewport to the next
+           full-screen panel. Panels taller than the screen scroll
+           internally; only their top/bottom edge advances a panel.
+           Returns true when engaged, false to fall back to a normal
+           scrolling page (no JS support feel / reduced motion).
+           ============================================ */
+        const setupFullPage = () => {
+            const fp = document.getElementById('fp');
+            if (!fp) return false;
+            // NOTE: we intentionally do NOT bail on prefers-reduced-motion —
+            // the section change is an opacity-only crossfade (gentle, no
+            // parallax/translation), and bailing left users with no effect.
+
+            const panels = Array.from(fp.children)
+                .filter(el => el.matches('header, section, footer'));
+            if (panels.length < 2) return false;
+
+            document.documentElement.classList.add('fp-on');
+
+            // Pretty per-panel background sequence (afterglow: coral → pink →
+            // lilac → periwinkle → sky → back). Each panel a distinct soft
+            // gradient, so every crossfade also shifts the whole backdrop.
+            // Hero (0), the Playground, and everything from 'What ReDesign Does'
+            // onward are clean white; only the three intro statement panels
+            // (indices 1,2,3) carry a bold full-screen color.
+            const STATEMENT_BG = {
+                1: 'linear-gradient(155deg,#ffd0dd 0%,#ff8fae 100%)', // The Problem — rose
+                2: 'linear-gradient(155deg,#d8d3fc 0%,#a294fb 100%)', // The Idea — violet
+                3: 'linear-gradient(155deg,#c4dcff 0%,#7ab8ff 100%)', // The Result — blue
+            };
+            panels.forEach((p, i) => { p.style.background = STATEMENT_BG[i] || '#ffffff'; });
+
+            let current = 0;
+            let animating = false;
+            let animTimer = null;
+            const DURATION = 720; // a touch under the 0.85s slide so the wheel feels responsive
+
+            const clampIdx = (i) => Math.max(0, Math.min(panels.length - 1, i));
+            const apply = () => {
+                // Slide the vertical stack so the current panel fills the view.
+                // Measure the real panel height (100dvh) to avoid mobile drift.
+                const h = panels[0].getBoundingClientRect().height || window.innerHeight;
+                fp.style.transform = 'translateY(' + (-current * h) + 'px)';
+            };
+            const revealIn = (panel) => {
+                panel.querySelectorAll('.reveal').forEach(el => el.classList.add('is-in'));
+            };
+            const revealReset = (panel) => {
+                panel.querySelectorAll('.reveal').forEach(el => el.classList.remove('is-in'));
+            };
+
+            // Right-side pagination dots
+            const nav = document.getElementById('fp-nav');
+            const dots = [];
+            if (nav) {
+                panels.forEach((_, i) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.setAttribute('aria-label', 'Go to section ' + (i + 1));
+                    b.addEventListener('click', () => goTo(i));
+                    nav.appendChild(b);
+                    dots.push(b);
+                });
+            }
+            const updateDots = () => dots.forEach((d, i) => d.classList.toggle('active', i === current));
+
+            // Called once a transition settles: unlock + reset every hidden
+            // panel's reveals so its text re-animates next time it's shown.
+            const settle = () => {
+                animating = false;
+                panels.forEach((p, idx) => { if (idx !== current) revealReset(p); });
+            };
+
+            function goTo(i) {
+                i = clampIdx(i);
+                if (i === current || animating) return;
+                current = i;
+                const panel = panels[i];
+                panel.scrollTop = 0;            // arrive at the top of the new panel
+                apply();
+                revealIn(panel);
+                updateDots();
+                animating = true;
+                clearTimeout(animTimer);
+                animTimer = setTimeout(settle, DURATION);
+            }
+
+            // Can the current panel still scroll inside, in this direction?
+            const atEdge = (panel, dir) => {
+                const canScroll = panel.scrollHeight > panel.clientHeight + 2;
+                if (!canScroll) return true;
+                if (dir > 0) return panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 2;
+                return panel.scrollTop <= 0;
+            };
+
+            const onWheel = (e) => {
+                const dir = e.deltaY > 0 ? 1 : (e.deltaY < 0 ? -1 : 0);
+                if (!dir) return;
+                // lock only for the slide duration (no re-arm) so the wheel
+                // stays responsive — one gesture advances as soon as it's free.
+                if (animating) { e.preventDefault(); return; }
+                if (atEdge(panels[current], dir)) {
+                    e.preventDefault();
+                    goTo(current + dir);
+                }
+                // otherwise let the panel scroll its overflow natively
+            };
+
+            // Touch (mobile)
+            let touchY = null, touchOn = false;
+            const onTouchStart = (e) => { touchY = e.touches[0].clientY; touchOn = true; };
+            const onTouchMove = (e) => {
+                if (!touchOn) return;
+                const dy = touchY - e.touches[0].clientY;
+                const dir = dy > 0 ? 1 : -1;
+                if (Math.abs(dy) < 40) return;
+                if (atEdge(panels[current], dir)) {
+                    e.preventDefault();
+                    if (!animating) { goTo(current + dir); touchOn = false; }
+                }
+                // otherwise allow native inner scroll
+            };
+            const onTouchEnd = () => { touchOn = false; touchY = null; };
+
+            const onKey = (e) => {
+                const down = ['ArrowDown', 'PageDown', ' ', 'Spacebar'].includes(e.key);
+                const up = ['ArrowUp', 'PageUp'].includes(e.key);
+                if (!down && !up && e.key !== 'Home' && e.key !== 'End') return;
+                e.preventDefault();
+                if (e.key === 'Home') return goTo(0);
+                if (e.key === 'End') return goTo(panels.length - 1);
+                const dir = down ? 1 : -1;
+                const panel = panels[current];
+                if (atEdge(panel, dir)) goTo(current + dir);
+                else panel.scrollBy({ top: dir * panel.clientHeight * 0.85, behavior: 'smooth' });
+            };
+
+            window.addEventListener('wheel', onWheel, { passive: false });
+            window.addEventListener('touchstart', onTouchStart, { passive: true });
+            window.addEventListener('touchmove', onTouchMove, { passive: false });
+            window.addEventListener('touchend', onTouchEnd, { passive: true });
+            window.addEventListener('keydown', onKey);
+            window.addEventListener('resize', apply);
+
+            apply();
+            revealIn(panels[0]);
+            updateDots();
+            return true;
+        };
+
+        // Boot: try full-page mode; if it declines (no JS-worthy support /
+        // reduced motion), fall back to a normal page with reveal-on-scroll.
+        const boot = () => {
+            if (!setupFullPage()) setupRevealObserver();
+        };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', boot);
+        } else {
+            requestAnimationFrame(boot);
+        }
+    </script>
+
+    <script>
+    /* ============================================================
+       Edit Playground — reconstruct parsed elements (z-order +
+       exact bbox placement) and apply the 6 atomic edits live.
+       ============================================================ */
+    (function () {
+        const BASE = 'assets/playground/';
+        const stage = document.getElementById('pgStage');
+        const stageOuter = document.getElementById('pgStageOuter');
+        const previews = document.getElementById('pgPreviews');
+        if (!stage || !previews) return;
+
+        const side = document.getElementById('pgSide');
+        const selName = document.getElementById('pgSelName');
+        const elOpacity = document.getElementById('pgOpacity');
+        const elOpacityVal = document.getElementById('pgOpacityVal');
+        const elRotation = document.getElementById('pgRotation');
+        const elRotVal = document.getElementById('pgRotVal');
+        const elScale = document.getElementById('pgScale');
+        const elScaleVal = document.getElementById('pgScaleVal');
+        const elColor = document.getElementById('pgColor');
+        const hint = document.getElementById('pgHint');
+
+        let mani = null;       // current manifest
+        let els = [];          // [{data, dom, img, tint, x,y,w,h,angle,opacity,color,z,deleted}]
+        let sel = -1;          // selected index
+        let zCounter = 0;      // front counter
+        let zBot = -1;         // back counter
+
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+        function sizeStage() {
+            if (!mani) return;
+            const maxW = Math.max(100, stageOuter.clientWidth - 20);
+            const maxH = Math.max(160, window.innerHeight * 0.54);
+            const scale = Math.min(maxW / mani.w, maxH / mani.h);
+            stage.style.width = Math.round(mani.w * scale) + 'px';
+            stage.style.height = Math.round(mani.h * scale) + 'px';
+        }
+
+        function applyEl(o) {
+            const d = o.dom;
+            d.style.left = o.x + '%';
+            d.style.top = o.y + '%';
+            d.style.width = o.w + '%';
+            d.style.height = o.h + '%';
+            d.style.transform = 'rotate(' + o.angle + 'deg) scale(' + (o.scale || 1) + ')';
+            d.style.zIndex = o.z;
+            d.style.opacity = o.opacity;
+            d.style.display = o.deleted ? 'none' : '';
+            // recolor tint
+            if (o.color) {
+                o.tint.style.backgroundColor = o.color;
+                o.tint.style.opacity = '1';
+            } else {
+                o.tint.style.opacity = '0';
+            }
+        }
+
+        function render(m) {
+            mani = m;
+            stage.innerHTML = '';
+            els = [];
+            sel = -1;
+            zCounter = m.elements.length + 1;
+            zBot = -1;
+            sizeStage();
+            m.elements.forEach((data, i) => {
+                const o = {
+                    data: data, i: i,
+                    x: data.bbox[0] / m.w * 100,
+                    y: data.bbox[1] / m.h * 100,
+                    w: data.bbox[2] / m.w * 100,
+                    h: data.bbox[3] / m.h * 100,
+                    angle: data.angle || 0,
+                    opacity: 1, color: null, z: data.z, deleted: false, scale: 1
+                };
+                if (data.mk) decodeMask(o);
+                const d = document.createElement('div');
+                d.className = 'pg-el ' + (data.type === 'text' ? 'text' : 'object');
+                const imgUrl = BASE + m.key + '/' + data.img;
+                const img = document.createElement('img');
+                img.alt = '';
+                img.addEventListener('load', () => buildAlpha(o, img));
+                img.src = imgUrl;
+                const tint = document.createElement('div');
+                tint.className = 'pg-tint';
+                tint.style.webkitMaskImage = "url('" + imgUrl + "')";
+                tint.style.maskImage = "url('" + imgUrl + "')";
+                const rot = document.createElement('div');
+                rot.className = 'pg-rot';
+                d.appendChild(img); d.appendChild(tint); d.appendChild(rot);
+                o.dom = d; o.tint = tint; o.rot = rot;
+                stage.appendChild(d);
+                applyEl(o);
+                wireElement(o);
+                els.push(o);
+            });
+            selectEl(-1);
+        }
+
+        function selectEl(i) {
+            sel = i;
+            els.forEach((o, k) => {
+                o.dom.classList.toggle('selected', k === i);
+                if (o.outline && k !== i) o.outline.style.display = 'none';
+            });
+            if (i < 0 || els[i].deleted) {
+                sel = -1;
+                side.classList.add('disabled');
+                selName.textContent = 'Click an element on the canvas.';
+                return;
+            }
+            const o = els[i];
+            side.classList.remove('disabled');
+            selName.textContent = o.data.type.toUpperCase() + ': ' + o.data.id;
+            elOpacity.value = Math.round(o.opacity * 100);
+            elOpacityVal.textContent = elOpacity.value + '%';
+            elRotation.value = Math.round(o.angle);
+            elRotVal.textContent = Math.round(o.angle) + '°';
+            elScale.value = Math.round((o.scale || 1) * 100);
+            elScaleVal.textContent = elScale.value + '%';
+            if (o.color) elColor.value = o.color;
+            drawOutline(o);
+        }
+
+        // Pink stroke on the mask's OUTER boundary only: dilate the element's
+        // alpha silhouette, fill pink, then subtract the original silhouette so
+        // only a ring around the edge remains (no fill, no bbox rectangle).
+        function drawOutline(o) {
+            const img = o.dom.querySelector('img');
+            if (!img) return;
+            if (!img.complete || !img.naturalWidth) {
+                img.addEventListener('load', () => { if (sel === o.i) drawOutline(o); }, { once: true });
+                return;
+            }
+            const sw = stage.clientWidth, sh = stage.clientHeight;
+            const W = Math.max(1, Math.round(o.w / 100 * sw));
+            const H = Math.max(1, Math.round(o.h / 100 * sh));
+            const R = 2.5, pad = Math.ceil(R) + 1;
+            let cv = o.outline;
+            if (!cv) {
+                cv = document.createElement('canvas');
+                cv.className = 'pg-outline';
+                o.outline = cv;
+                o.dom.appendChild(cv);
+            }
+            cv.width = W + 2 * pad; cv.height = H + 2 * pad;
+            cv.style.left = (-pad) + 'px'; cv.style.top = (-pad) + 'px';
+            cv.style.width = cv.width + 'px'; cv.style.height = cv.height + 'px';
+            const ctx = cv.getContext('2d');
+            ctx.clearRect(0, 0, cv.width, cv.height);
+            const steps = 28;
+            for (let k = 0; k < steps; k++) {
+                const a = k / steps * 2 * Math.PI;
+                ctx.drawImage(img, pad + Math.cos(a) * R, pad + Math.sin(a) * R, W, H);
+            }
+            ctx.globalCompositeOperation = 'source-in';
+            ctx.fillStyle = '#ff2d8b';
+            ctx.fillRect(0, 0, cv.width, cv.height);
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.drawImage(img, pad, pad, W, H);
+            ctx.globalCompositeOperation = 'source-over';
+            cv.style.display = 'block';
+        }
+
+        // Decode a precomputed packed bitmask (base64, LSB-first) into o.mask.
+        // Works without canvas.getImageData, so hit-testing is correct even when
+        // the page is opened as a local file:// document. (See build_playground_masks.py)
+        function decodeMask(o) {
+            try {
+                const raw = atob(o.data.mk);
+                const bytes = new Uint8Array(raw.length);
+                for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+                const mw = o.data.mw, mh = o.data.mh, n = mw * mh;
+                const mask = new Uint8Array(n);
+                for (let i = 0; i < n; i++) mask[i] = (bytes[i >> 3] >> (i & 7)) & 1;
+                o.mask = mask; o.aw = mw; o.ah = mh;
+            } catch (e) { o.mask = null; }
+        }
+
+        // Runtime fallback: build a dilated opaque mask from the image pixels.
+        // Used only when a precomputed mask is absent and the canvas is readable.
+        function buildAlpha(o, img) {
+            if (o.mask) return; // precomputed mask already in place
+            const iw = img.naturalWidth, ih = img.naturalHeight;
+            if (!iw || !ih) return;
+            const MAX = 200;
+            const s = Math.min(1, MAX / Math.max(iw, ih));
+            const cw = Math.max(1, Math.round(iw * s)), ch = Math.max(1, Math.round(ih * s));
+            const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            let data;
+            try {
+                ctx.drawImage(img, 0, 0, cw, ch);
+                data = ctx.getImageData(0, 0, cw, ch).data;
+            } catch (e) { o.mask = null; return; }
+            const n = cw * ch, src = new Uint8Array(n);
+            for (let p = 0; p < n; p++) src[p] = data[p * 4 + 3] > 12 ? 1 : 0;
+            const r = Math.max(2, Math.round(0.03 * Math.max(cw, ch))); // small dilation
+            const dst = new Uint8Array(n);
+            for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+                if (!src[y * cw + x]) continue;
+                const x0 = Math.max(0, x - r), x1 = Math.min(cw - 1, x + r);
+                const y0 = Math.max(0, y - r), y1 = Math.min(ch - 1, y + r);
+                for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) dst[yy * cw + xx] = 1;
+            }
+            o.mask = dst; o.aw = cw; o.ah = ch;
+        }
+
+        // Topmost (by z) element whose actual non-transparent pixel is under (px,py)
+        // expressed in stage pixels. Honors per-element position + rotation.
+        function hitTest(px, py) {
+            const sw = stage.clientWidth, sh = stage.clientHeight;
+            const order = els.map((_, i) => i)
+                .filter(i => !els[i].deleted && els[i].opacity > 0.02)
+                .sort((a, b) => els[b].z - els[a].z);
+            for (const i of order) {
+                const o = els[i];
+                const elW = o.w / 100 * sw, elH = o.h / 100 * sh;
+                const cx = o.x / 100 * sw + elW / 2, cy = o.y / 100 * sh + elH / 2;
+                const a = -o.angle * Math.PI / 180;
+                const s = o.scale || 1;
+                const dx = px - cx, dy = py - cy;
+                const lx = (dx * Math.cos(a) - dy * Math.sin(a)) / s + elW / 2;
+                const ly = (dx * Math.sin(a) + dy * Math.cos(a)) / s + elH / 2;
+                if (lx < 0 || ly < 0 || lx > elW || ly > elH) continue;
+                if (!o.mask) return i; // mask not ready yet → fall back to bbox
+                const ax = clamp(Math.floor(lx / elW * o.aw), 0, o.aw - 1);
+                const ay = clamp(Math.floor(ly / elH * o.ah), 0, o.ah - 1);
+                // Click tolerance around the point so near-misses on thin edges
+                // still grab the element — same proportional radius the old
+                // dilated mask used (~3% of the element's mask size), which felt
+                // right. The STORED mask stays un-dilated, so z-order overlap
+                // testing remains pixel-accurate.
+                const rad = Math.max(2, Math.round(0.03 * Math.max(o.aw, o.ah)));
+                const yy0 = Math.max(0, ay - rad), yy1 = Math.min(o.ah - 1, ay + rad);
+                const xx0 = Math.max(0, ax - rad), xx1 = Math.min(o.aw - 1, ax + rad);
+                for (let yy = yy0; yy <= yy1; yy++) {
+                    const row = yy * o.aw;
+                    for (let xx = xx0; xx <= xx1; xx++) if (o.mask[row + xx]) return i;
+                }
+            }
+            return -1;
+        }
+
+        // rotate handle (always available while an element is selected)
+        function wireElement(o) {
+            let rdrag = null;
+            const ang = (x, y, cx, cy) => Math.atan2(y - cy, x - cx) * 180 / Math.PI;
+            o.rot.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                selectEl(o.i);
+                o.rot.setPointerCapture(e.pointerId);
+                const r = o.dom.getBoundingClientRect();
+                rdrag = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, base: o.angle - ang(e.clientX, e.clientY, r.left + r.width / 2, r.top + r.height / 2) };
+            });
+            o.rot.addEventListener('pointermove', (e) => {
+                if (!rdrag) return;
+                o.angle = Math.round(rdrag.base + ang(e.clientX, e.clientY, rdrag.cx, rdrag.cy));
+                applyEl(o);
+                elRotation.value = clamp(o.angle, -180, 180);
+                elRotVal.textContent = o.angle + '°';
+            });
+            const rend = () => { rdrag = null; };
+            o.rot.addEventListener('pointerup', rend);
+            o.rot.addEventListener('pointercancel', rend);
+        }
+
+        // ---- stage: pixel-accurate select + drag-to-move ----
+        let sdrag = null;
+        stage.addEventListener('pointerdown', (e) => {
+            if (e.target.classList && e.target.classList.contains('pg-rot')) return;
+            const r = stage.getBoundingClientRect();
+            const i = hitTest(e.clientX - r.left, e.clientY - r.top);
+            selectEl(i);
+            if (i >= 0) {
+                e.preventDefault();
+                stage.setPointerCapture(e.pointerId);
+                sdrag = { i, sx: e.clientX, sy: e.clientY, ox: els[i].x, oy: els[i].y, moved: false };
+            }
+        });
+        stage.addEventListener('pointermove', (e) => {
+            if (!sdrag) return;
+            const o = els[sdrag.i];
+            o.x = sdrag.ox + (e.clientX - sdrag.sx) / stage.clientWidth * 100;
+            o.y = sdrag.oy + (e.clientY - sdrag.sy) / stage.clientHeight * 100;
+            applyEl(o);
+        });
+        const sEnd = () => { sdrag = null; };
+        stage.addEventListener('pointerup', sEnd);
+        stage.addEventListener('pointercancel', sEnd);
+
+        // ---- side controls ----
+        elOpacity.addEventListener('input', () => {
+            if (sel < 0) return;
+            els[sel].opacity = elOpacity.value / 100;
+            elOpacityVal.textContent = elOpacity.value + '%';
+            applyEl(els[sel]);
+        });
+        elRotation.addEventListener('input', () => {
+            if (sel < 0) return;
+            els[sel].angle = +elRotation.value;
+            elRotVal.textContent = elRotation.value + '°';
+            applyEl(els[sel]);
+        });
+        elScale.addEventListener('input', () => {
+            if (sel < 0) return;
+            els[sel].scale = +elScale.value / 100;
+            elScaleVal.textContent = elScale.value + '%';
+            applyEl(els[sel]);
+        });
+        elColor.addEventListener('input', () => {
+            if (sel < 0) return;
+            els[sel].color = elColor.value;
+            applyEl(els[sel]);
+        });
+        document.getElementById('pgColorReset').addEventListener('click', () => {
+            if (sel < 0) return;
+            els[sel].color = null;
+            applyEl(els[sel]);
+        });
+        // Current axis-aligned box of an element in stage px (position + scale).
+        function elBox(o) {
+            const sw = stage.clientWidth, sh = stage.clientHeight, sc = o.scale || 1;
+            const w = o.w / 100 * sw, h = o.h / 100 * sh;
+            const cx = o.x / 100 * sw + w / 2, cy = o.y / 100 * sh + h / 2;
+            const hw = w * sc / 2, hh = h * sc / 2;
+            return { l: cx - hw, t: cy - hh, r: cx + hw, b: cy + hh };
+        }
+        function boxesOverlap(a, b) {
+            return a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+        }
+        // True only if the two elements' actual SILHOUETTES share a pixel at
+        // their CURRENT positions (the same precise mask the pink selection ring
+        // is drawn from) — not just their bounding boxes. Densely samples the
+        // boxes' intersection so thin / partial overlaps are caught, and so
+        // full-canvas layers whose real content is elsewhere don't false-match.
+        function masksOverlap(a, c) {
+            const A = elBox(a), C = elBox(c);
+            if (!boxesOverlap(A, C)) return false;
+            if (!a.mask || !c.mask) return true; // masks not ready → permissive
+            const ix0 = Math.max(A.l, C.l), iy0 = Math.max(A.t, C.t);
+            const ix1 = Math.min(A.r, C.r), iy1 = Math.min(A.b, C.b);
+            const aw = A.r - A.l, ah = A.b - A.t, cw = C.r - C.l, ch = C.b - C.t;
+            // step = finest mask cell across both elements, so no cell is skipped
+            const step = Math.max(0.75, Math.min(aw / a.aw, cw / c.aw, ah / a.ah, ch / c.ah));
+            for (let py = iy0; py <= iy1; py += step) {
+                const av = Math.floor((py - A.t) / ah * a.ah);
+                const cv = Math.floor((py - C.t) / ch * c.ah);
+                if (av < 0 || av >= a.ah || cv < 0 || cv >= c.ah) continue;
+                const ab = av * a.aw, cb = cv * c.aw;
+                for (let px = ix0; px <= ix1; px += step) {
+                    const au = Math.floor((px - A.l) / aw * a.aw);
+                    const cu = Math.floor((px - C.l) / cw * c.aw);
+                    if (au < 0 || au >= a.aw || cu < 0 || cu >= c.aw) continue;
+                    if (a.mask[ab + au] && c.mask[cb + cu]) return true;
+                }
+            }
+            return false;
+        }
+
+        // Move one z-step RELATIVE TO OVERLAPPING ELEMENTS ONLY: swap z with the
+        // nearest element that (a) shares space with the selected one and
+        // (b) sits just above (Front) / just below (Back) it in z-order.
+        function bumpZ(dir) {
+            if (sel < 0) return;
+            const cur = els[sel];
+            let target = null;
+            for (const o of els) {
+                if (o === cur || o.deleted) continue;
+                if (!(dir > 0 ? o.z > cur.z : o.z < cur.z)) continue;
+                if (!masksOverlap(cur, o)) continue;                 // only truly overlapping
+                if (!target || (dir > 0 ? o.z < target.z : o.z > target.z)) target = o;
+            }
+            if (!target) return; // nothing overlapping above/below → already top/bottom of its stack
+            // INSERT (not swap): move cur into the target's slot and shift the
+            // block between them by one, so every other element keeps its order.
+            const newZ = target.z, oldZ = cur.z;
+            for (const o of els) {
+                if (o === cur) continue;
+                if (dir > 0) { if (o.z > oldZ && o.z <= newZ) { o.z -= 1; applyEl(o); } }   // Front: cur rises above target
+                else { if (o.z >= newZ && o.z < oldZ) { o.z += 1; applyEl(o); } }            // Back: cur drops below target
+            }
+            cur.z = newZ;
+            applyEl(cur);
+        }
+        document.getElementById('pgFront').addEventListener('click', () => bumpZ(1));
+        document.getElementById('pgBack').addEventListener('click', () => bumpZ(-1));
+        document.getElementById('pgDelete').addEventListener('click', () => {
+            if (sel < 0) return; els[sel].deleted = true; applyEl(els[sel]); selectEl(-1);
+        });
+        document.getElementById('pgReset').addEventListener('click', () => { if (mani) render(mani); });
+
+        // keep edit gestures from triggering full-page navigation
+        stage.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+        stage.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: false });
+        window.addEventListener('resize', () => { sizeStage(); if (sel >= 0 && els[sel]) drawOutline(els[sel]); });
+
+        // ---- load episode list + manifests ----
+        async function loadManifest(key) {
+            const m = await (await fetch(BASE + key + '.json')).json();
+            m.key = key;
+            render(m);
+        }
+        fetch(BASE + 'index.json').then(r => r.json()).then(list => {
+            list.forEach((ep, idx) => {
+                const b = document.createElement('button');
+                b.className = 'pg-thumb' + (idx === 0 ? ' active' : '');
+                b.type = 'button';
+                const im = document.createElement('img');
+                im.src = BASE + ep.thumb; im.alt = 'design ' + (idx + 1); im.loading = 'lazy';
+                b.appendChild(im);
+                b.addEventListener('click', () => {
+                    previews.querySelectorAll('.pg-thumb').forEach(t => t.classList.remove('active'));
+                    b.classList.add('active');
+                    loadManifest(ep.key);
+                });
+                previews.appendChild(b);
+            });
+            if (list.length) loadManifest(list[0].key);
+        }).catch(err => { hint.textContent = 'Could not load playground data.'; console.error(err); });
+    })();
+    </script>
+</body>
+</html>
